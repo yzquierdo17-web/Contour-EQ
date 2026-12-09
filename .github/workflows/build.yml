@@ -62,6 +62,6 @@ jobs:
         if: failure()
         shell: bash
         run: |
-          grep -E "^e: |STEP|CRASH|SCREEN" uitest.log | cut -c1-3000 | head -12 || true | while IFS= read -r line; do
+          { grep -E "^e: |STEP|CRASH|SCREEN" uitest.log | cut -c1-3000 | head -12; grep -v "^\s*at " uitest.log | tail -30 | cut -c1-400; } || true | while IFS= read -r line; do
             echo "::error::${line}"
           done
