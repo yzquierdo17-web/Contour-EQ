@@ -32,7 +32,9 @@ import com.contour.eq.data.OutputKind
 import com.contour.eq.audio.OutputDeviceMonitor
 import com.contour.eq.data.Repository
 import com.contour.eq.ui.MainActivity
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
+import com.contour.eq.Diagnostics
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
@@ -55,7 +57,16 @@ class EqService : Service() {
     private lateinit var monitor: OutputDeviceMonitor
     private lateinit var audioManager: AudioManager
     private lateinit var appTracker: ForegroundAppTracker
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    // A failing background task is logged and survived, never allowed to crash the app.
+    private val scope = CoroutineScope(
+        SupervisorJob() + Dispatchers.Main.immediate +
+            CoroutineExceptionHandler { _, e -> Diagnostics.nonFatal(this, "service task", e) }
+    )
+
+    /** Runs one startup step; a failure there disables that feature instead of the whole app. */
+    private inline fun safely(step: String, block: () -> Unit) {
+        try { block() } catch (e: Throwable) { Diagnostics.nonFatal(this, step, e) }
+    }
     private val handler = Handler(Looper.getMainLooper())
 
     private val sessionReceiver = object : BroadcastReceiver() {
@@ -75,24 +86,28 @@ class EqService : Service() {
         startAsForeground()
 
         monitor = OutputDeviceMonitor(this) { repo.onDeviceChanged(it) }
-        monitor.start()
+        safely("device monitor") { monitor.start() }
 
-        ContextCompat.registerReceiver(
-            this, sessionReceiver,
-            IntentFilter().apply {
-                addAction(AudioEffect.ACTION_OPEN_AUDIO_EFFECT_CONTROL_SESSION)
-                addAction(AudioEffect.ACTION_CLOSE_AUDIO_EFFECT_CONTROL_SESSION)
-            },
-            ContextCompat.RECEIVER_EXPORTED,
-        )
-        contentResolver.registerContentObserver(Settings.System.CONTENT_URI, true, volumeObserver)
-        readVolume()
+        safely("session receiver") {
+            ContextCompat.registerReceiver(
+                this, sessionReceiver,
+                IntentFilter().apply {
+                    addAction(AudioEffect.ACTION_OPEN_AUDIO_EFFECT_CONTROL_SESSION)
+                    addAction(AudioEffect.ACTION_CLOSE_AUDIO_EFFECT_CONTROL_SESSION)
+                },
+                ContextCompat.RECEIVER_EXPORTED,
+            )
+        }
+        safely("volume observer") {
+            contentResolver.registerContentObserver(Settings.System.CONTENT_URI, true, volumeObserver)
+            readVolume()
+        }
 
         repo.updateStatus { it.copy(running = true) }
 
         // Global mode on/off
         scope.launch {
-            repo.state.map { it.globalMode && it.enabled }.distinctUntilChanged().collectLatest { wantGlobal ->
+            repo.state.map { it.globalMode && it.enabled && !Diagnostics.safeMode }.distinctUntilChanged().collectLatest { wantGlobal ->
                 if (wantGlobal && !engine.isAttached(EffectEngine.GLOBAL_SESSION)) {
                     engine.attach(EffectEngine.GLOBAL_SESSION, "Global mix")
                 } else if (!wantGlobal && engine.isAttached(EffectEngine.GLOBAL_SESSION)) {
@@ -164,10 +179,18 @@ class EqService : Service() {
             }.distinctUntilChanged().collectLatest { a ->
                 engine.apply(a.profile, a.volume, a.processing)
                 val where = a.app ?: a.deviceName
-                updateNotification(if (a.enabled) "$where · ${a.profile.name}" else "Paused")
-                ContourWidget.updateAll(this@EqService)
-                ContourTile.refresh(this@EqService)
-                WearBridge.push(this@EqService, a.enabled, a.profile.name, where)
+                safely("notification") {
+                    updateNotification(
+                        when {
+                            Diagnostics.safeMode -> "Safe mode · open the app"
+                            a.enabled -> "$where · ${a.profile.name}"
+                            else -> "Paused"
+                        }
+                    )
+                }
+                safely("widget") { ContourWidget.updateAll(this@EqService) }
+                safely("tile") { ContourTile.refresh(this@EqService) }
+                safely("watch") { WearBridge.push(this@EqService, a.enabled, a.profile.name, where) }
             }
         }
     }
@@ -229,6 +252,7 @@ class EqService : Service() {
         val session = intent.getIntExtra(AudioEffect.EXTRA_AUDIO_SESSION, -1)
         val pkg = intent.getStringExtra(AudioEffect.EXTRA_PACKAGE_NAME) ?: "unknown"
         if (session <= 0) return
+        if (Diagnostics.safeMode) return
         when (intent.action) {
             AudioEffect.ACTION_OPEN_AUDIO_EFFECT_CONTROL_SESSION -> {
                 Log.i(TAG, "open session $session from $pkg")
@@ -295,15 +319,23 @@ class EqService : Service() {
 
     override fun onDestroy() {
         running = false
+        // Stopped by the system (not by the user turning the EQ off)? Come back shortly.
+        if (::repo.isInitialized && repo.state.value.enabled) Background.checkSoon(applicationContext)
         scope.cancel()
         try { unregisterReceiver(sessionReceiver) } catch (_: Exception) {}
-        contentResolver.unregisterContentObserver(volumeObserver)
-        if (volumeBeforeSleep >= 0) audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, volumeBeforeSleep, 0)
-        monitor.stop()
+        safely("unregister observer") { contentResolver.unregisterContentObserver(volumeObserver) }
+        safely("restore volume") { if (volumeBeforeSleep >= 0) audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, volumeBeforeSleep, 0) }
+        safely("stop monitor") { monitor.stop() }
         if (::appTracker.isInitialized) appTracker.stop()
         engine.releaseAll()
         repo.updateStatus { it.copy(running = false) }
         super.onDestroy()
+    }
+
+    /** Swiped out of Recents: some phones then stop the service, so line up a restart. */
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        super.onTaskRemoved(rootIntent)
+        if (repo.state.value.enabled) Background.checkSoon(applicationContext)
     }
 
     override fun onBind(intent: Intent?): IBinder? = null

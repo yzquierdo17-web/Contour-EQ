@@ -21,14 +21,51 @@ import java.util.Locale
 object Diagnostics {
     private const val CRASH_FILE = "last_crash.txt"
 
+    private const val NONFATAL_FILE = "nonfatal.txt"
+
+    /**
+     * Safe mode: if the app crashed twice within a few minutes, start without attaching
+     * the audio effects or heavy visuals so it can still open and send a report.
+     */
+    @Volatile var safeMode = false
+        private set
+
     fun install(app: Context) {
+        val prefs = app.getSharedPreferences("diag", Context.MODE_PRIVATE)
+        val now = System.currentTimeMillis()
+        val recent = prefs.getString("crashTimes", "").orEmpty().split(',')
+            .mapNotNull { it.toLongOrNull() }.filter { now - it < 3 * 60_000 }
+        safeMode = recent.size >= 2 || prefs.getBoolean("stickySafe", false)
+
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
             try {
                 File(app.filesDir, CRASH_FILE).writeText(report(app, error, "Crash in thread ${thread.name}"))
+                val times = (recent + System.currentTimeMillis()).takeLast(5).joinToString(",")
+                prefs.edit().putString("crashTimes", times).commit()
             } catch (_: Throwable) {
             }
             previous?.uncaughtException(thread, error)
+        }
+    }
+
+    fun leaveSafeMode(context: Context) {
+        safeMode = false
+        context.getSharedPreferences("diag", Context.MODE_PRIVATE).edit()
+            .putString("crashTimes", "").putBoolean("stickySafe", false).apply()
+    }
+
+    /** A problem we caught and survived; kept (briefly) so reports show it. */
+    fun nonFatal(context: Context, where: String, e: Throwable) {
+        android.util.Log.w("ContourDiag", "Handled error in $where", e)
+        try {
+            val f = File(context.filesDir, NONFATAL_FILE)
+            val line = SimpleDateFormat("MM-dd HH:mm:ss", Locale.US).format(Date()) + " [$where] " +
+                e.javaClass.simpleName + ": " + (e.message ?: "") + " @ " +
+                e.stackTrace.take(4).joinToString(" < ") { "${it.className.substringAfterLast('.')}.${it.methodName}:${it.lineNumber}" }
+            val old = if (f.exists()) f.readLines().takeLast(40) else emptyList()
+            f.writeText((old + line).joinToString("\n"))
+        } catch (_: Throwable) {
         }
     }
 
@@ -63,6 +100,12 @@ object Diagnostics {
             error.printStackTrace(PrintWriter(sw))
             append(sw.toString().take(12_000))
         }
+        File(context.filesDir, NONFATAL_FILE).takeIf { it.exists() }?.let {
+            appendLine()
+            appendLine("---- Handled problems ----")
+            appendLine(it.readText())
+        }
+        appendLine("Safe mode: $safeMode")
         appendLine()
         appendLine("---- Recent log ----")
         append(ownLog().takeLast(20_000))

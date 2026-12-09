@@ -9,5 +9,6 @@ class ContourApp : Application() {
     override fun onCreate() {
         super.onCreate()
         Diagnostics.install(this)
+        com.contour.eq.service.Background.scheduleWatchdog(this)
     }
 }

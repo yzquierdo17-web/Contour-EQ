@@ -269,6 +269,22 @@ fun EffectsScreen(repo: Repository, profile: EqProfile, state: AppState, status:
         item {
             SectionCard {
                 IconTitle(Icons.Filled.Memory, "Engine")
+                var unrestricted by remember { mutableStateOf(com.contour.eq.service.Background.isUnrestricted(context)) }
+                androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
+                    unrestricted = com.contour.eq.service.Background.isUnrestricted(context)
+                    onPauseOrDispose { }
+                }
+                if (!unrestricted) {
+                    Text(
+                        "Your phone may stop the EQ when the app is closed. Allow Contour to run in the background (Unrestricted battery) to keep it on.",
+                        color = Warn, style = MaterialTheme.typography.bodySmall,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    DepthChip("Allow background", false, onClick = { com.contour.eq.service.Background.requestUnrestricted(context) })
+                    Spacer(Modifier.height(8.dp))
+                } else {
+                    StatusLine("Background", "Unrestricted, stays on when closed", true)
+                }
                 SwitchRow(
                     "Global mode",
                     "Apply to all audio (games, browsers, any app). If music apps sound unchanged with this on, turn it off to process them directly.",

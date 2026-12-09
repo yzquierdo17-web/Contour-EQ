@@ -68,7 +68,7 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.RESUMED) {
                 repo.state.map { it.motionLighting }.distinctUntilChanged().collect { on ->
-                    if (on) tilt.start() else tilt.stop()
+                    if (on && !com.contour.eq.Diagnostics.safeMode) tilt.start() else tilt.stop()
                 }
             }
         }
@@ -80,7 +80,7 @@ class MainActivity : ComponentActivity() {
             Look.shadowStrength = s.shadowStrength
             Look.tiltSensitivity = s.tiltSensitivity
             Look.waterfallDepth = s.waterfallDepth
-            Look.lowQuality = s.quality == "low" || (s.quality == "auto" && s.autoLowDetected)
+            Look.lowQuality = com.contour.eq.Diagnostics.safeMode || s.quality == "low" || (s.quality == "auto" && s.autoLowDetected)
             val light = Look.light
             SideEffect {
                 WindowCompat.getInsetsController(window, window.decorView).apply {
@@ -165,6 +165,31 @@ private val tabs = listOf(
 )
 
 @Composable
+private fun SafeModeBanner() {
+    val context = LocalContext.current
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).raised(18.dp, 8.dp).padding(14.dp)) {
+        Text("Safe mode", color = Warn, fontWeight = FontWeight.SemiBold)
+        Text(
+            "Contour crashed twice, so the EQ is paused while you send a report. Sending it shows exactly what went wrong.",
+            color = TextDim, style = MaterialTheme.typography.bodySmall,
+        )
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            DepthChip("Send report", false, onClick = {
+                val crash = com.contour.eq.Diagnostics.pendingCrash(context)
+                com.contour.eq.Diagnostics.share(context, crash ?: com.contour.eq.Diagnostics.report(context))
+            })
+            DepthChip("Try normal mode", false, onClick = {
+                com.contour.eq.Diagnostics.leaveSafeMode(context)
+                EqService.stop(context)
+                EqService.start(context)
+                (context as? android.app.Activity)?.recreate()
+            })
+        }
+    }
+}
+
+@Composable
 fun MainScreen(repo: Repository, sharedLink: String? = null, onLinkHandled: () -> Unit = {}) {
     val state by repo.state.collectAsStateWithLifecycle()
     val device by repo.currentDevice.collectAsStateWithLifecycle()
@@ -246,11 +271,16 @@ fun MainScreen(repo: Repository, sharedLink: String? = null, onLinkHandled: () -
             },
             label = "tabs",
         ) { current ->
+            Column(Modifier.fillMaxSize()) {
+            if (com.contour.eq.Diagnostics.safeMode) SafeModeBanner()
+            Box(Modifier.weight(1f)) {
             when (current) {
                 0 -> EqScreen(repo, profile, device, volume, profiles, overrideLabel, overridePkg, state, chatActive)
                 1 -> EffectsScreen(repo, profile, state, status, volume)
                 2 -> DevicesScreen(repo, state, device)
                 else -> ProfilesScreen(repo, state, profile, device)
+            }
+            }
             }
         }
     }

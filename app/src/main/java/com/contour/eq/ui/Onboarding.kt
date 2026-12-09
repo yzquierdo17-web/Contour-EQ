@@ -15,6 +15,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Apps
+import androidx.compose.material.icons.filled.BatteryChargingFull
 import androidx.compose.material.icons.filled.Bluetooth
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.GraphicEq
@@ -128,6 +129,11 @@ private fun Permissions() {
                 granted(context, Manifest.permission.BLUETOOTH_CONNECT),
             ) { launcher.launch(Manifest.permission.BLUETOOTH_CONNECT) }
         }
+        PermissionRow(
+            Icons.Filled.BatteryChargingFull, "Run in the background",
+            "Recommended, especially on Motorola: lets the EQ keep working when the app is closed. Choose \"Allow\" (Unrestricted battery).",
+            com.contour.eq.service.Background.isUnrestricted(context),
+        ) { com.contour.eq.service.Background.requestUnrestricted(context) }
         PermissionRow(
             Icons.Filled.Apps, "Usage access (optional)",
             "Tells which app is open, for per-app profiles and suggestions. Opens Settings: find Contour EQ and turn it on.",

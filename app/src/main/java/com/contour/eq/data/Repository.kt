@@ -35,7 +35,11 @@ data class EngineStatus(
 class Repository private constructor(context: Context) {
     private val file = File(context.filesDir, "contour_state.json")
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true; prettyPrint = false }
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val scope = CoroutineScope(
+        SupervisorJob() + Dispatchers.IO +
+            kotlinx.coroutines.CoroutineExceptionHandler { _, e -> com.contour.eq.Diagnostics.nonFatal(appContext, "repository", e) }
+    )
+    private val appContext = context.applicationContext
 
     private val _state = MutableStateFlow(load())
     val state: StateFlow<AppState> = _state.asStateFlow()

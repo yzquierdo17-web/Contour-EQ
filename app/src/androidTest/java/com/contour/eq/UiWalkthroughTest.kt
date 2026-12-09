@@ -105,10 +105,16 @@ class UiWalkthroughTest {
             waitForText("Sleep timer")
             tap("start sleep timer", "15 min")
             tap("cancel sleep timer", "Cancel")
+            tap("open hearing test", "Start test")
+            waitForText("Put on the headphones you want to tune and find a quiet room.")
+            tap("close hearing test", "Cancel")
 
             // --- Devices ---
             tapTag("open devices", "nav_Devices")
             waitForText("Playing through")
+            tap("open app picker", "Add app")
+            waitForText("Choose an app")
+            tap("close app picker", "Close")
 
             // --- Profiles ---
             tapTag("open profiles", "nav_Profiles")
@@ -116,6 +122,13 @@ class UiWalkthroughTest {
 
             // --- back to EQ, still alive ---
             tapTag("back to EQ", "nav_EQ")
+            waitForText("Hold to compare")
+
+            // --- leave the app and come back (like pressing Home), EQ keeps running ---
+            it.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
+            Thread.sleep(3000)
+            assertTrue("EQ service stopped in the background", com.contour.eq.service.EqService.running)
+            it.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
             waitForText("Hold to compare")
         }
 
