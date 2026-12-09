@@ -9,6 +9,17 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -71,6 +82,8 @@ fun DepthSlider(
     onChange: (Float) -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    label: String? = null,
+    stateText: String? = null,
 ) {
     val haptic = LocalHapticFeedback.current
     val latestValue by rememberUpdatedState(value)
@@ -87,6 +100,13 @@ fun DepthSlider(
         modifier
             .fillMaxWidth()
             .height(38.dp)
+            .semantics {
+                if (label != null) contentDescription = label
+                if (stateText != null) stateDescription = stateText
+                progressBarRangeInfo = ProgressBarRangeInfo(v, range)
+                if (!enabled) disabled()
+                setProgress { target -> latest(target.coerceIn(range.start, range.endInclusive)); true }
+            }
             .pointerInput(enabled, range) {
                 if (!enabled) return@pointerInput
                 detectHorizontalDragGestures(
@@ -143,20 +163,23 @@ fun DepthSlider(
 
 /** Toggle with a sunken track and a sliding metal ball that lights the track when on. */
 @Composable
-fun DepthSwitch(checked: Boolean, onChange: (Boolean) -> Unit, enabled: Boolean = true) {
+fun DepthSwitch(checked: Boolean, onChange: (Boolean) -> Unit, enabled: Boolean = true, label: String? = null) {
     val t by animateFloatAsState(if (checked) 1f else 0f, spring(dampingRatio = 0.7f, stiffness = 500f), label = "switch")
     val haptic = LocalHapticFeedback.current
     Canvas(
         Modifier
             .size(width = 54.dp, height = 32.dp)
-            .clickable(
+            .toggleable(
+                value = checked,
                 enabled = enabled,
+                role = Role.Switch,
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
             ) {
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                onChange(!checked)
+                onChange(it)
             }
+            .semantics { if (label != null) contentDescription = label }
     ) {
         val h = size.height; val w = size.width
         val r = h / 2
@@ -251,10 +274,14 @@ fun DepthNavBar(items: List<Pair<String, ImageVector>>, selected: Int, onSelect:
             Column(
                 Modifier
                     .weight(1f)
-                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
+                    .selectable(
+                        selected = on, role = Role.Tab,
+                        interactionSource = remember { MutableInteractionSource() }, indication = null,
+                    ) {
                         if (!on) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         onSelect(i)
-                    },
+                    }
+                    .testTag("nav_$label"),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Box(
@@ -275,7 +302,7 @@ fun DepthNavBar(items: List<Pair<String, ImageVector>>, selected: Int, onSelect:
                             )
                         }
                     }
-                    Icon(icon, label, tint = if (on) Accent else TextDim, modifier = Modifier.size(22.dp))
+                    Icon(icon, null, tint = if (on) Accent else TextDim, modifier = Modifier.size(22.dp))
                 }
                 Spacer(Modifier.height(2.dp))
                 Text(

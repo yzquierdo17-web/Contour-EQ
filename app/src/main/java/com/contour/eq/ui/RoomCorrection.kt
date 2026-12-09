@@ -139,7 +139,7 @@ private fun RoomGraph(desired: DoubleArray, bands: List<ParamBand>) {
             else { need.lineTo(x(f), y(desired[i])); corr.lineTo(x(f), y(c)) }
         }
         drawPath(need, Color.White.copy(alpha = 0.5f), style = Stroke(2.5f, pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(10f, 8f))))
-        drawGlow(corr, Accent, 4f)
+        drawGlow(corr, ScreenAccent, 4f)
     }
 }
 

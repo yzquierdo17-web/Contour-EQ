@@ -250,6 +250,7 @@ class Repository private constructor(context: Context) {
     }
 
     fun setSmartSuggestions(on: Boolean) = _state.update { it.copy(smartSuggestions = on) }
+    fun setLook(f: (AppState) -> AppState) = _state.update(f)
     fun setMotionLighting(on: Boolean) = _state.update { it.copy(motionLighting = on) }
     fun setOnboarded() = _state.update { it.copy(onboarded = true) }
 

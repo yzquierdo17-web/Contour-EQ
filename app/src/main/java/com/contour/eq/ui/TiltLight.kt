@@ -19,7 +19,7 @@ class TiltLight(context: Context) : SensorEventListener {
     private var sx = 0f; private var sy = 0f
 
     fun start() {
-        sensor?.let { sm?.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME) }
+        sensor?.let { sm?.registerListener(this, it, if (Look.lowQuality) SensorManager.SENSOR_DELAY_UI else SensorManager.SENSOR_DELAY_GAME) }
     }
 
     fun stop() {
@@ -32,8 +32,9 @@ class TiltLight(context: Context) : SensorEventListener {
         if (bx.isNaN()) { bx = gx; by = gy }
         // baseline drifts to your holding angle over a few seconds
         bx += (gx - bx) * 0.008f; by += (gy - by) * 0.008f
-        val tx = (-(gx - bx) / 3.2f).coerceIn(-1f, 1f)
-        val ty = ((gy - by) / 3.2f).coerceIn(-1f, 1f)
+        val k = Look.tiltSensitivity.coerceIn(0f, 2f) / 3.2f
+        val tx = (-(gx - bx) * k).coerceIn(-1f, 1f)
+        val ty = ((gy - by) * k).coerceIn(-1f, 1f)
         sx += (tx - sx) * 0.18f; sy += (ty - sy) * 0.18f
         val cur = Light.tilt.value
         if (abs(cur.x - sx) > 0.004f || abs(cur.y - sy) > 0.004f) Light.tilt.value = Offset(sx, sy)

@@ -67,6 +67,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -199,7 +207,7 @@ fun CurveGraph(
     LaunchedEffect(spectrum) {
         if (spectrum == null) { history.clear() } else {
             history.addFirst(spectrum.copyOf())
-            while (history.size > WATERFALL_DEPTH) history.removeLast()
+            while (history.size > Look.effectiveWaterfall) history.removeLast()
         }
         historyTick++
     }
@@ -209,11 +217,17 @@ fun CurveGraph(
             .graphicsLayer {
                 // the display panel leans with the phone, like glass set into the body
                 val t = Light.tilt.value
-                rotationX = 4f + t.y * 5f
-                rotationY = -t.x * 6f
+                if (!Look.lowQuality) {
+                    rotationX = 4f + t.y * 5f
+                    rotationY = -t.x * 6f
+                }
                 cameraDistance = 18f * density
             }
             .then(gesture)
+            .semantics {
+                contentDescription = "EQ curve. " + describeCurve(pts) +
+                    if (editable) " Drag the dots to move bands, double-tap to add one." else ""
+            }
     ) {
         if (historyTick < 0) return@Canvas // read so new spectrum frames redraw
         val w = size.width; val h = size.height
@@ -238,7 +252,7 @@ fun CurveGraph(
         val fill = Path().apply {
             addPath(line); lineTo(w, y(0.0)); lineTo(0f, y(0.0)); close()
         }
-        drawPath(fill, Brush.verticalGradient(listOf(Accent.copy(alpha = 0.34f), Accent.copy(alpha = 0.03f)), 0f, h))
+        drawPath(fill, Brush.verticalGradient(listOf(ScreenAccent.copy(alpha = 0.34f), ScreenAccent.copy(alpha = 0.03f)), 0f, h))
         if (corrPts != null) {
             val cp = Path()
             corrPts.forEachIndexed { i, (f, db) -> if (i == 0) cp.moveTo(x(f), y(db)) else cp.lineTo(x(f), y(db)) }
@@ -252,13 +266,13 @@ fun CurveGraph(
                 drawPath(line, Color(0xFF0F3E3A).copy(alpha = 0.9f - d * 0.08f), style = Stroke(5f))
             }
         }
-        drawGlow(line, Accent)
+        drawGlow(line, ScreenAccent)
 
         if (editable) {
             bands.forEachIndexed { i, b ->
                 val c = Offset(x(b.freq), y(if (b.type.usesGain) b.gainDb else 0.0))
                 val active = i == dragging
-                drawSphere(c, if (active) 22f else 16f, if (b.enabled) Accent else TextDim)
+                drawSphere(c, if (active) 22f else 16f, if (b.enabled) ScreenAccent else TextDim)
             }
         }
     }
@@ -269,13 +283,20 @@ fun CurveGraph(
     }
 }
 
-private const val WATERFALL_DEPTH = 22
+/** Spoken summary of a curve for screen readers, e.g. "Bass +5 dB, mids 0, treble +2 dB". */
+private fun describeCurve(pts: List<Pair<Double, Double>>): String {
+    fun avg(lo: Double, hi: Double) = pts.filter { it.first in lo..hi }.map { it.second }.average().takeIf { !it.isNaN() } ?: 0.0
+    fun fmt(v: Double) = if (kotlin.math.abs(v) < 0.5) "flat" else String.format(Locale.US, "%+.0f dB", v)
+    return "Bass ${fmt(avg(20.0, 250.0))}, mids ${fmt(avg(250.0, 4000.0))}, treble ${fmt(avg(4000.0, 20000.0))}."
+}
 
 private fun DrawScope.drawWaterfall(history: ArrayDeque<FloatArray>) {
     val w = size.width; val h = size.height
+    val total = Look.effectiveWaterfall.coerceAtLeast(1)
     for (k in history.indices.reversed()) {
+        if (k >= total) continue
         val frame = history[k]
-        val depth = k.toFloat() / WATERFALL_DEPTH
+        val depth = k.toFloat() / total
         val scale = 1f - depth * 0.42f            // narrower further back
         val base = h - 4f - depth * h * 0.46f      // and higher up the screen
         val amp = h * 0.5f * (1f - depth * 0.45f)
@@ -321,6 +342,12 @@ fun VerticalFader(
             Modifier
                 .width(30.dp)
                 .height(200.dp)
+                .semantics {
+                    contentDescription = "$label hertz"
+                    stateDescription = String.format(Locale.US, "%+.1f decibels", value)
+                    progressBarRangeInfo = ProgressBarRangeInfo(value.toFloat(), range.start.toFloat()..range.endInclusive.toFloat(), 47)
+                    setProgress { t -> hapticChange((Math.round(t * 2) / 2.0).coerceIn(range.start, range.endInclusive)); true }
+                }
                 .pointerInput(range) {
                     fun toValue(yPx: Float): Double {
                         val t = 1.0 - ((yPx - 15f) / (size.height - 30f)).coerceIn(0f, 1f)
@@ -438,6 +465,8 @@ fun LabeledSlider(
             range = range.start.toFloat()..range.endInclusive.toFloat(),
             onChange = { onChange(it.toDouble()) },
             enabled = enabled,
+            label = title,
+            stateText = valueText,
         )
     }
 }
@@ -452,7 +481,7 @@ fun SwitchRow(title: String, subtitle: String? = null, checked: Boolean, enabled
             Text(title, style = MaterialTheme.typography.bodyLarge)
             if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = TextDim)
         }
-        DepthSwitch(checked, onChange, enabled)
+        DepthSwitch(checked, onChange, enabled, label = title)
     }
 }
 
@@ -507,10 +536,11 @@ fun DepthChip(text: String, selected: Boolean, onClick: () -> Unit, modifier: Mo
         modifier
             .graphicsLayer { translationY = 1.5.dp.toPx() * p; scaleX = 1f - 0.03f * p; scaleY = 1f - 0.03f * p }
             .then(if (selected) Modifier.sunken(14.dp) else Modifier.raised(14.dp, 7.dp, press = p))
-            .clickable(interactionSource = source, indication = null) {
+            .clickable(interactionSource = source, indication = null, role = Role.Button) {
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 onClick()
             }
+            .semantics { this.selected = selected }
             .padding(horizontal = 14.dp, vertical = 9.dp),
     ) {
         Text(

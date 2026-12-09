@@ -14,6 +14,7 @@ android {
         // DynamicsProcessing (the multi-band EQ + limiter engine) needs Android 9+
         minSdk = 28
         targetSdk = 35
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Every CI build gets a higher version so it installs as an update
         versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
         versionName = "1.2." + (System.getenv("GITHUB_RUN_NUMBER") ?: "0")
@@ -71,4 +72,12 @@ dependencies {
     implementation("com.google.android.gms:play-services-wearable:18.2.0")
 
     testImplementation("junit:junit:4.13.2")
+
+    // On-emulator UI tests (run in CI)
+    androidTestImplementation(composeBom)
+    androidTestImplementation("androidx.compose.ui:ui-test-junit4")
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
+    androidTestImplementation("androidx.test:runner:1.6.2")
+    androidTestImplementation("androidx.test:rules:1.6.1")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
 }

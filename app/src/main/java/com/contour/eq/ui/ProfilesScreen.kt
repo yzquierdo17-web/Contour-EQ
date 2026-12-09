@@ -15,6 +15,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Backup
+import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.QrCode2
@@ -138,6 +139,24 @@ fun ProfilesScreen(repo: Repository, state: AppState, active: EqProfile, device:
                 color = TextDim, style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.padding(start = 4.dp, top = 4.dp),
             )
+        }
+        item {
+            SectionCard {
+                IconTitle(Icons.Filled.BugReport, "Help and feedback")
+                Text(
+                    "Something not working? Send a report with your phone model and the app's log (nothing personal), or describe it on GitHub.",
+                    color = TextDim, style = MaterialTheme.typography.bodySmall,
+                )
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    DepthChip("Send report", false, onClick = {
+                        com.contour.eq.Diagnostics.share(context, com.contour.eq.Diagnostics.report(context))
+                    })
+                    DepthChip("Open GitHub", false, onClick = {
+                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/yzquierdo17-web/Contour-EQ/issues")))
+                    })
+                }
+            }
         }
         items(repo.allProfiles(state), key = { it.id }) { p ->
             ProfileRow(

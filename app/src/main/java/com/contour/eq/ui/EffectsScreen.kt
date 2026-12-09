@@ -223,11 +223,47 @@ fun EffectsScreen(repo: Repository, profile: EqProfile, state: AppState, status:
         item {
             SectionCard {
                 IconTitle(Icons.Filled.Palette, "Appearance")
+                Text("Theme", style = MaterialTheme.typography.bodyMedium)
+                Row(Modifier.padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("dark" to "Dark", "light" to "Aluminum", "system" to "System").forEach { (id, label) ->
+                        DepthChip(label, state.themeMode == id, onClick = { repo.setLook { it.copy(themeMode = id) } })
+                    }
+                }
+                SwitchRow("High contrast", "Brighter text and edges", state.highContrast) { on ->
+                    repo.setLook { it.copy(highContrast = on) }
+                }
                 SwitchRow(
                     "Motion lighting",
-                    "Light and shadows follow your phone's tilt. Turn off to save a little battery.",
+                    "Light and shadows follow your phone's tilt",
                     state.motionLighting,
                 ) { repo.setMotionLighting(it) }
+                LabeledSlider(
+                    "Tilt sensitivity", state.tiltSensitivity.toDouble(), "${(state.tiltSensitivity * 100).roundToInt()}%", 0.0..2.0,
+                    onChange = { v -> repo.setLook { it.copy(tiltSensitivity = ((v * 20).roundToInt() / 20.0).toFloat()) } },
+                    enabled = state.motionLighting,
+                )
+                LabeledSlider(
+                    "Shadow strength", state.shadowStrength.toDouble(), "${(state.shadowStrength * 100).roundToInt()}%", 0.0..1.5,
+                    onChange = { v -> repo.setLook { it.copy(shadowStrength = ((v * 20).roundToInt() / 20.0).toFloat()) } },
+                )
+                LabeledSlider(
+                    "Waterfall depth", state.waterfallDepth.toDouble(), "${state.waterfallDepth} frames", 8.0..32.0,
+                    onChange = { v -> repo.setLook { it.copy(waterfallDepth = v.roundToInt()) } },
+                )
+                Spacer(Modifier.height(4.dp))
+                Text("Effects quality", style = MaterialTheme.typography.bodyMedium)
+                Row(Modifier.padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("auto" to "Auto", "high" to "High", "low" to "Battery saver").forEach { (id, label) ->
+                        DepthChip(label, state.quality == id, onClick = { repo.setLook { it.copy(quality = id) } })
+                    }
+                }
+                if (state.quality == "auto" && state.autoLowDetected) {
+                    Text(
+                        "Auto simplified the effects because this phone was dropping frames.",
+                        color = Warn, style = MaterialTheme.typography.bodySmall,
+                    )
+                    TextButton(onClick = { repo.setLook { it.copy(autoLowDetected = false) } }) { Text("Try full effects again") }
+                }
             }
         }
         item {

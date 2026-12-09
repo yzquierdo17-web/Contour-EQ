@@ -28,10 +28,10 @@ import androidx.compose.ui.unit.dp
  * catch light on their bottom edge.
  */
 
-val RaisedTop = Color(0xFF282C38)
-val RaisedBottom = Color(0xFF14161C)
-val SunkTop = Color(0xFF07080B)
-val SunkBottom = Color(0xFF14161D)
+val RaisedTop: Color get() = if (Look.light) Color(0xFFFAFBFC) else Color(0xFF282C38)
+val RaisedBottom: Color get() = if (Look.light) Color(0xFFD3D8DF) else Color(0xFF14161C)
+val SunkTop: Color get() = if (Look.light) Color(0xFFB9BFC9) else Color(0xFF07080B)
+val SunkBottom: Color get() = if (Look.light) Color(0xFFE4E7EC) else Color(0xFF14161D)
 
 /**
  * Where the light is, as the phone tilts: x/y in -1..1 (0,0 = light straight above).
@@ -50,11 +50,14 @@ object Light {
 fun Modifier.raised(radius: Dp = 22.dp, elevation: Dp = 14.dp, press: Float = 0f): Modifier = this.drawWithCache {
     val r = radius.toPx()
     val cr = CornerRadius(r)
-    val elev = elevation.toPx() * (1f - 0.75f * press)
+    val elev = elevation.toPx() * (1f - 0.75f * press) * Look.shadowStrength.coerceIn(0f, 1.5f)
+    val low = Look.lowQuality
     val shadowPaint = Paint().asFrameworkPaint().apply {
         isAntiAlias = true
-        color = android.graphics.Color.argb(165, 0, 0, 0)
-        if (elev > 0.5f) maskFilter = BlurMaskFilter(elev * 0.9f, BlurMaskFilter.Blur.NORMAL)
+        val a = (if (Look.light) 70 else 165) * (if (low) 0.6f else 1f)
+        color = android.graphics.Color.argb(a.toInt().coerceIn(0, 255), 0, 0, 0)
+        // blur is the costly part: skipped on slower phones
+        if (elev > 0.5f && !low) maskFilter = BlurMaskFilter(elev * 0.9f, BlurMaskFilter.Blur.NORMAL)
     }
     onDrawBehind {
         val t = Light.tilt.value
@@ -76,7 +79,7 @@ fun Modifier.raised(radius: Dp = 22.dp, elevation: Dp = 14.dp, press: Float = 0f
         // 3) specular sheen where the light hits
         drawRoundRect(
             Brush.radialGradient(
-                listOf(Color.White.copy(alpha = 0.075f), Color.Transparent),
+                listOf(Color.White.copy(alpha = if (Look.light) 0.55f else 0.075f), Color.Transparent),
                 center = Offset(w * (0.5f + t.x * 0.42f), h * (0.08f + t.y * 0.25f).coerceIn(0f, 0.6f)),
                 radius = maxOf(w, h) * 0.75f,
             ),
@@ -85,7 +88,8 @@ fun Modifier.raised(radius: Dp = 22.dp, elevation: Dp = 14.dp, press: Float = 0f
         // 4) rim: bright on the lit edge, dark on the far edge
         drawRoundRect(
             Brush.linearGradient(
-                listOf(Color.White.copy(alpha = 0.2f), Color.White.copy(alpha = 0.03f), Color.Black.copy(alpha = 0.55f)),
+                if (Look.light) listOf(Color.White, Color.White.copy(alpha = 0.3f), Color.Black.copy(alpha = 0.22f))
+                else listOf(Color.White.copy(alpha = if (Look.highContrast) 0.35f else 0.2f), Color.White.copy(alpha = 0.03f), Color.Black.copy(alpha = 0.55f)),
                 start = Offset(w * (0.5f + t.x * 0.6f), 0f), end = Offset(w * (0.5f - t.x * 0.6f), h),
             ),
             cornerRadius = cr, style = Stroke(1.dp.toPx()),
@@ -106,7 +110,7 @@ fun Modifier.sunken(radius: Dp = 16.dp): Modifier = this.drawBehind {
     )
     drawRoundRect(
         Brush.linearGradient(
-            listOf(Color.Black.copy(alpha = 0.75f), Color.White.copy(alpha = 0.1f)),
+            if (Look.light) listOf(Color.Black.copy(alpha = 0.3f), Color.White) else listOf(Color.Black.copy(alpha = 0.75f), Color.White.copy(alpha = 0.1f)),
             start = Offset(lx, 0f), end = Offset(w - lx, h),
         ),
         cornerRadius = CornerRadius(r), style = Stroke(1.dp.toPx()),
@@ -114,11 +118,13 @@ fun Modifier.sunken(radius: Dp = 16.dp): Modifier = this.drawBehind {
 }
 
 /** Page background: a soft spotlight from the top. */
-val PageBrush = Brush.radialGradient(
-    listOf(Color(0xFF1C2030), Color(0xFF0E0F13), Color(0xFF08090C)),
-    center = Offset(500f, -200f),
-    radius = 2400f,
-)
+val PageBrush: Brush
+    get() = Brush.radialGradient(
+        if (Look.light) listOf(Color(0xFFFFFFFF), Color(0xFFE3E6EB), Color(0xFFC9CED6))
+        else listOf(Color(0xFF1C2030), Color(0xFF0E0F13), Color(0xFF08090C)),
+        center = Offset(500f, -200f),
+        radius = 2400f,
+    )
 
 /** Recessed display glass with inner shadow on the top/left edges. */
 fun DrawScope.drawScreen(corner: Float = 28f) {

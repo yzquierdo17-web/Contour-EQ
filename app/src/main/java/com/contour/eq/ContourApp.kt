@@ -5,4 +5,9 @@ import com.contour.eq.data.Repository
 
 class ContourApp : Application() {
     val repository: Repository by lazy { Repository.get(this) }
+
+    override fun onCreate() {
+        super.onCreate()
+        Diagnostics.install(this)
+    }
 }

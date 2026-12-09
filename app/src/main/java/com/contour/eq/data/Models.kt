@@ -179,4 +179,14 @@ data class AppState(
     val chatProfileId: String = Presets.CHAT_MIX_ID,
     /** Lighting and shadows follow the phone's tilt. */
     val motionLighting: Boolean = true,
+    /** "dark", "light" (aluminium) or "system". */
+    val themeMode: String = "dark",
+    val highContrast: Boolean = false,
+    val shadowStrength: Float = 1f,
+    val tiltSensitivity: Float = 1f,
+    val waterfallDepth: Int = 22,
+    /** "auto", "high" or "low". */
+    val quality: String = "auto",
+    /** Set when auto quality saw sustained dropped frames on this phone. */
+    val autoLowDetected: Boolean = false,
 )

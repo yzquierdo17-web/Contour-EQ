@@ -5,6 +5,11 @@ import android.content.Intent
 import android.media.audiofx.AudioEffect
 import android.os.Build
 import android.os.Bundle
+import android.util.Log
+import android.view.FrameMetrics
+import android.view.Window
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
@@ -67,7 +72,24 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
-        setContent { ContourTheme { MainScreen(repo, pendingLink.value) { pendingLink.value = null } } }
+        setContent {
+            val s by repo.state.collectAsStateWithLifecycle()
+            val systemDark = isSystemInDarkTheme()
+            Look.light = when (s.themeMode) { "light" -> true; "system" -> !systemDark; else -> false }
+            Look.highContrast = s.highContrast
+            Look.shadowStrength = s.shadowStrength
+            Look.tiltSensitivity = s.tiltSensitivity
+            Look.waterfallDepth = s.waterfallDepth
+            Look.lowQuality = s.quality == "low" || (s.quality == "auto" && s.autoLowDetected)
+            val light = Look.light
+            SideEffect {
+                WindowCompat.getInsetsController(window, window.decorView).apply {
+                    isAppearanceLightStatusBars = light
+                    isAppearanceLightNavigationBars = light
+                }
+            }
+            ContourTheme { MainScreen(repo, pendingLink.value) { pendingLink.value = null } }
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -99,13 +121,35 @@ class MainActivity : ComponentActivity() {
 
     private val tilt by lazy { TiltLight(this) }
 
+    // ---- auto quality: watch for dropped frames and simplify effects if the phone struggles ----
+
+    private var frames = 0
+    private var janky = 0
+    private val frameListener = Window.OnFrameMetricsAvailableListener { _, metrics, _ ->
+        val repo = Repository.get(this)
+        val st = repo.state.value
+        if (st.quality != "auto" || st.autoLowDetected) return@OnFrameMetricsAvailableListener
+        frames++
+        if (metrics.getMetric(FrameMetrics.TOTAL_DURATION) > 22_000_000L) janky++
+        if (frames >= 300) {
+            if (janky > frames * 0.3) {
+                Log.i("ContourLook", "Auto quality: $janky/$frames slow frames, simplifying effects")
+                repo.setLook { it.copy(autoLowDetected = true) }
+            }
+            frames = 0; janky = 0
+        }
+    }
+
     override fun onPause() {
         super.onPause()
         tilt.stop()
+        try { window.removeOnFrameMetricsAvailableListener(frameListener) } catch (_: Exception) {}
     }
 
     override fun onResume() {
         super.onResume()
+        frames = 0; janky = 0
+        window.addOnFrameMetricsAvailableListener(frameListener, android.os.Handler(mainLooper))
         // Restart if the system killed us while in the background.
         if (!EqService.running) EqService.start(this)
     }
@@ -142,6 +186,25 @@ fun MainScreen(repo: Repository, sharedLink: String? = null, onLinkHandled: () -
         return
     }
     if (sharedLink != null) ImportSharedDialog(sharedLink, repo, onLinkHandled)
+
+    // Crashed last time? Offer to send the report (nothing is sent automatically).
+    var crash by remember { mutableStateOf(com.contour.eq.Diagnostics.pendingCrash(context)) }
+    crash?.let { report ->
+        AlertDialog(
+            onDismissRequest = { com.contour.eq.Diagnostics.clearCrash(context); crash = null },
+            title = { Text("Sorry, Contour EQ closed unexpectedly") },
+            text = { Text("A report was saved on your phone. Sending it shows exactly what went wrong so it can be fixed. It has your phone model and the app's log, nothing personal.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    com.contour.eq.Diagnostics.share(context, report)
+                    com.contour.eq.Diagnostics.clearCrash(context); crash = null
+                }) { Text("Send report") }
+            },
+            dismissButton = {
+                TextButton(onClick = { com.contour.eq.Diagnostics.clearCrash(context); crash = null }) { Text("Not now") }
+            },
+        )
+    }
     val profiles = repo.allProfiles(state)
 
     Box(Modifier.fillMaxSize().background(PageBrush)) {
