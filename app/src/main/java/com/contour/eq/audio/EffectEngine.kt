@@ -1,0 +1,215 @@
+package com.contour.eq.audio
+
+import android.media.audiofx.DynamicsProcessing
+import android.media.audiofx.Virtualizer
+import android.os.Handler
+import android.os.Looper
+import android.util.Log
+import com.contour.eq.data.EqProfile
+import com.contour.eq.data.Repository
+import com.contour.eq.dsp.CurveBuilder
+import kotlin.math.abs
+import kotlin.math.log10
+import kotlin.math.max
+
+/**
+ * Owns one DynamicsProcessing chain (input gain/balance -> 96-band EQ -> limiter)
+ * per audio session, plus an optional Virtualizer.
+ *
+ * Android routes the *output* of these effects to whatever device is active —
+ * Bluetooth, USB DAC or the 3.5 mm jack — so the same engine covers all three;
+ * the service just swaps in the right profile when the route changes.
+ */
+class EffectEngine(private val repo: Repository) {
+
+    private class Chain(
+        val session: Int,
+        val owner: String,
+        var dp: DynamicsProcessing,
+        var virtualizer: Virtualizer?,
+    )
+
+    private val chains = LinkedHashMap<Int, Chain>()
+    private val main = Handler(Looper.getMainLooper())
+
+    private var lastProfile: EqProfile? = null
+    private var lastVolume = 1.0
+    private var lastEnabled = true
+
+    @Synchronized
+    fun attach(session: Int, owner: String): Boolean {
+        if (session < 0 || chains.containsKey(session)) return chains.containsKey(session)
+        return try {
+            val dp = createProcessor(session)
+            val virt = createVirtualizer(session)
+            val chain = Chain(session, owner, dp, virt)
+            chains[session] = chain
+            lastProfile?.let { applyTo(chain, it, lastVolume, lastEnabled) }
+            publish()
+            true
+        } catch (e: Throwable) {
+            Log.w(TAG, "attach($session, $owner) failed", e)
+            if (session == GLOBAL_SESSION) {
+                repo.updateStatus { it.copy(globalAttached = false, globalError = e.message ?: e.javaClass.simpleName) }
+            }
+            false
+        }
+    }
+
+    @Synchronized
+    fun detach(session: Int) {
+        chains.remove(session)?.let { releaseChain(it) }
+        publish()
+    }
+
+    @Synchronized
+    fun isAttached(session: Int) = chains.containsKey(session)
+
+    /** Push a profile to every attached session. Cheap enough to call on every slider move. */
+    @Synchronized
+    fun apply(profile: EqProfile, volumeFraction: Double, enabled: Boolean) {
+        lastProfile = profile
+        lastVolume = volumeFraction
+        lastEnabled = enabled
+        chains.values.forEach { applyTo(it, profile, volumeFraction, enabled) }
+    }
+
+    @Synchronized
+    fun releaseAll() {
+        chains.values.forEach { releaseChain(it) }
+        chains.clear()
+        publish()
+    }
+
+    // ---------------------------------------------------------------------
+
+    private fun createProcessor(session: Int): DynamicsProcessing {
+        val n = CurveBuilder.BAND_COUNT
+        val config = DynamicsProcessing.Config.Builder(
+            DynamicsProcessing.VARIANT_FAVOR_FREQUENCY_RESOLUTION,
+            CHANNELS,
+            false, 0, // pre-EQ unused
+            false, 0, // multi-band compressor unused
+            true, n,  // post-EQ: our curve
+            true,     // limiter
+        ).setPreferredFrameDuration(10f).build()
+
+        for (i in 0 until n) {
+            config.setPostEqBandAllChannelsTo(i, DynamicsProcessing.EqBand(true, CurveBuilder.bandCutoffs[i], 0f))
+        }
+        val dp = DynamicsProcessing(PRIORITY, session, config)
+        dp.setControlStatusListener { _, granted ->
+            if (!granted) {
+                Log.i(TAG, "Lost control of session $session, another EQ took over; retrying")
+                main.postDelayed({ reclaim(session) }, 1500)
+            }
+        }
+        dp.setEnabled(true)
+        return dp
+    }
+
+    private fun createVirtualizer(session: Int): Virtualizer? = try {
+        Virtualizer(PRIORITY, session).also {
+            if (!it.strengthSupported) repo.updateStatus { s -> s.copy(virtualizerSupported = false) }
+        }
+    } catch (e: Throwable) {
+        repo.updateStatus { s -> s.copy(virtualizerSupported = false) }
+        null
+    }
+
+    @Synchronized
+    private fun reclaim(session: Int) {
+        val chain = chains[session] ?: return
+        if (chain.dp.hasControl()) return
+        try {
+            releaseChain(chain)
+            chain.dp = createProcessor(session)
+            chain.virtualizer = createVirtualizer(session)
+            lastProfile?.let { applyTo(chain, it, lastVolume, lastEnabled) }
+        } catch (e: Throwable) {
+            Log.w(TAG, "reclaim($session) failed", e)
+            chains.remove(session)
+            publish()
+        }
+    }
+
+    private fun applyTo(chain: Chain, profile: EqProfile, volume: Double, enabled: Boolean) {
+        val dp = chain.dp
+        try {
+            if (!enabled) {
+                dp.setEnabled(false)
+                chain.virtualizer?.setEnabled(false)
+                return
+            }
+            val curve = CurveBuilder.build(profile, volume)
+
+            // 1) Preamp + balance
+            val (leftTrim, rightTrim) = balanceTrims(profile.balance)
+            dp.setInputGainbyChannel(0, curve.preampDb + leftTrim)
+            dp.setInputGainbyChannel(1, curve.preampDb + rightTrim)
+
+            // 2) The EQ curve
+            val eq = DynamicsProcessing.Eq(true, true, CurveBuilder.BAND_COUNT)
+            for (i in 0 until CurveBuilder.BAND_COUNT) {
+                eq.setBand(i, DynamicsProcessing.EqBand(true, CurveBuilder.bandCutoffs[i], curve.bandGainsDb[i]))
+            }
+            dp.setPostEqAllChannelsTo(eq)
+
+            // 3) Brick-wall-ish limiter so boosts never clip
+            dp.setLimiterAllChannelsTo(
+                DynamicsProcessing.Limiter(
+                    true, profile.limiterEnabled, 0,
+                    1f,    // attack ms
+                    60f,   // release ms
+                    10f,   // ratio
+                    profile.limiterThresholdDb.toFloat(),
+                    0f,    // post gain
+                )
+            )
+            dp.setEnabled(true)
+
+            // 4) Virtualizer / spatial
+            chain.virtualizer?.let { v ->
+                val strength = profile.virtualizerStrength.coerceIn(0, 1000)
+                if (strength > 0 && v.strengthSupported) {
+                    v.setStrength(strength.toShort())
+                    v.setEnabled(true)
+                } else {
+                    v.setEnabled(false)
+                }
+            }
+        } catch (e: Throwable) {
+            Log.w(TAG, "apply to session ${chain.session} failed", e)
+        }
+    }
+
+    /** Returns (left dB, right dB) attenuation for a -1..1 balance. */
+    private fun balanceTrims(balance: Double): Pair<Float, Float> {
+        val b = balance.coerceIn(-1.0, 1.0)
+        val att = if (abs(b) < 1e-3) 0.0 else max(-60.0, 20 * log10(1.0 - abs(b)))
+        return if (b > 0) att.toFloat() to 0f else 0f to att.toFloat()
+    }
+
+    private fun releaseChain(c: Chain) {
+        try { c.dp.setEnabled(false); c.dp.release() } catch (_: Throwable) {}
+        try { c.virtualizer?.release() } catch (_: Throwable) {}
+    }
+
+    private fun publish() {
+        val snapshot = chains.values.associate { it.session to it.owner }
+        repo.updateStatus {
+            it.copy(
+                sessions = snapshot.filterKeys { k -> k != GLOBAL_SESSION },
+                globalAttached = snapshot.containsKey(GLOBAL_SESSION),
+                globalError = if (snapshot.containsKey(GLOBAL_SESSION)) null else it.globalError,
+            )
+        }
+    }
+
+    companion object {
+        private const val TAG = "ContourEngine"
+        const val GLOBAL_SESSION = 0
+        private const val CHANNELS = 2
+        private const val PRIORITY = Int.MAX_VALUE
+    }
+}

@@ -1,0 +1,8 @@
+package com.contour.eq
+
+import android.app.Application
+import com.contour.eq.data.Repository
+
+class ContourApp : Application() {
+    val repository: Repository by lazy { Repository.get(this) }
+}

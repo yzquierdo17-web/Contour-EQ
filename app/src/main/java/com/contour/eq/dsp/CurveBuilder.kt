@@ -1,0 +1,127 @@
+package com.contour.eq.dsp
+
+import com.contour.eq.data.CurvePoint
+import com.contour.eq.data.EqProfile
+import com.contour.eq.data.FilterType
+import com.contour.eq.data.ParamBand
+import kotlin.math.ln
+import kotlin.math.max
+import kotlin.math.pow
+import kotlin.math.sqrt
+
+/**
+ * Turns a profile (graphic + parametric + tone + loudness + imported curve) into
+ * one dense curve that DynamicsProcessing can apply as a single post-EQ stage.
+ */
+object CurveBuilder {
+    const val BAND_COUNT = 96
+    const val MIN_FREQ = 20.0
+    const val MAX_FREQ = 20000.0
+    const val MAX_ABS_DB = 24.0
+
+    /** Log-spaced band centres used for the processing EQ. */
+    val bandCenters: DoubleArray = logSpace(MIN_FREQ, MAX_FREQ, BAND_COUNT)
+
+    /**
+     * Upper edge of each band (DynamicsProcessing's "cutoff frequency").
+     * Edge = geometric mean between neighbouring centres; the last band runs to Nyquist-ish.
+     */
+    val bandCutoffs: FloatArray = FloatArray(BAND_COUNT) { i ->
+        if (i == BAND_COUNT - 1) 22000f
+        else sqrt(bandCenters[i] * bandCenters[i + 1]).toFloat()
+    }
+
+    data class Result(
+        /** Gain in dB for each processing band. */
+        val bandGainsDb: FloatArray,
+        /** Final input gain (manual preamp + auto headroom), in dB. */
+        val preampDb: Float,
+        /** Highest boost in the curve before preamp. */
+        val peakDb: Double,
+    )
+
+    /**
+     * @param volumeFraction current media volume 0..1, only used for loudness compensation.
+     */
+    fun build(profile: EqProfile, volumeFraction: Double = 1.0): Result {
+        val filters = filtersFor(profile, volumeFraction)
+        val gains = FloatArray(BAND_COUNT)
+        var peak = Double.NEGATIVE_INFINITY
+        for (i in 0 until BAND_COUNT) {
+            val g = responseAt(bandCenters[i], filters, profile.customCurve).coerceIn(-MAX_ABS_DB, MAX_ABS_DB)
+            gains[i] = g.toFloat()
+            peak = max(peak, g)
+        }
+        val auto = if (profile.autoPreamp) -max(0.0, peak) else 0.0
+        val preamp = (profile.preampDb + auto).coerceIn(-30.0, 12.0)
+        return Result(gains, preamp.toFloat(), peak)
+    }
+
+    /** Response for drawing the curve on screen (includes preamp so it matches what you hear). */
+    fun displayCurve(profile: EqProfile, points: Int = 160, volumeFraction: Double = 1.0): List<Pair<Double, Double>> {
+        val filters = filtersFor(profile, volumeFraction)
+        val freqs = logSpace(MIN_FREQ, MAX_FREQ, points)
+        val raw = freqs.map { it to responseAt(it, filters, profile.customCurve).coerceIn(-MAX_ABS_DB, MAX_ABS_DB) }
+        val peak = raw.maxOf { it.second }
+        val shift = profile.preampDb + if (profile.autoPreamp) -max(0.0, peak) else 0.0
+        return raw.map { it.first to it.second + shift }
+    }
+
+    /** All filters the profile implies, compiled to biquads. */
+    fun filtersFor(profile: EqProfile, volumeFraction: Double): List<Biquad> {
+        val bands = ArrayList<ParamBand>()
+        EqProfile.GRAPHIC_FREQS.forEachIndexed { i, f ->
+            val g = profile.graphicGains.getOrElse(i) { 0.0 }
+            if (g != 0.0) bands += ParamBand(FilterType.PEAK, f, g, EqProfile.GRAPHIC_Q)
+        }
+        profile.paramBands.filter { it.enabled && (it.gainDb != 0.0 || !it.type.usesGain) }.forEach { bands += it }
+        if (profile.bassBoostDb != 0.0) bands += ParamBand(FilterType.LOW_SHELF, 105.0, profile.bassBoostDb, 0.7)
+        if (profile.trebleDb != 0.0) bands += ParamBand(FilterType.HIGH_SHELF, 8000.0, profile.trebleDb, 0.7)
+        if (profile.loudness) bands += loudnessBands(volumeFraction, profile.loudnessStrength)
+        return bands.map { Biquad.from(it) }
+    }
+
+    /**
+     * Simple equal-loudness compensation: our ears lose bass (and some treble) at low
+     * volume, so restore it in proportion to how far the volume is turned down.
+     */
+    fun loudnessBands(volumeFraction: Double, strength: Double): List<ParamBand> {
+        val attenuationDb = (1.0 - volumeFraction.coerceIn(0.0, 1.0)) * 40.0
+        val s = strength.coerceIn(0.0, 1.0)
+        val low = (attenuationDb * 0.25 * s).coerceAtMost(10.0)
+        val high = (attenuationDb * 0.08 * s).coerceAtMost(4.0)
+        if (low < 0.1) return emptyList()
+        return listOf(
+            ParamBand(FilterType.LOW_SHELF, 90.0, low, 0.7),
+            ParamBand(FilterType.HIGH_SHELF, 11000.0, high, 0.7),
+        )
+    }
+
+    fun responseAt(freq: Double, filters: List<Biquad>, curve: List<CurvePoint>): Double {
+        var db = 0.0
+        for (f in filters) db += f.responseDb(freq)
+        if (curve.isNotEmpty()) db += interpolateCurve(curve, freq)
+        return db
+    }
+
+    /** Linear interpolation of a curve on a log-frequency axis. */
+    fun interpolateCurve(curve: List<CurvePoint>, freq: Double): Double {
+        if (curve.size == 1) return curve[0].gainDb
+        if (freq <= curve.first().freq) return curve.first().gainDb
+        if (freq >= curve.last().freq) return curve.last().gainDb
+        var lo = 0
+        var hi = curve.size - 1
+        while (hi - lo > 1) {
+            val mid = (lo + hi) / 2
+            if (curve[mid].freq <= freq) lo = mid else hi = mid
+        }
+        val a = curve[lo]; val b = curve[hi]
+        val t = (ln(freq) - ln(a.freq)) / (ln(b.freq) - ln(a.freq))
+        return a.gainDb + t * (b.gainDb - a.gainDb)
+    }
+
+    fun logSpace(from: Double, to: Double, n: Int): DoubleArray {
+        val ratio = to / from
+        return DoubleArray(n) { i -> from * ratio.pow(i.toDouble() / (n - 1)) }
+    }
+}

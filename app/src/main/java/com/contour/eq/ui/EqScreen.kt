@@ -1,0 +1,193 @@
+package com.contour.eq.ui
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.contour.eq.data.EqProfile
+import com.contour.eq.data.FilterType
+import com.contour.eq.data.OutputDevice
+import com.contour.eq.data.ParamBand
+import com.contour.eq.data.Repository
+import com.contour.eq.dsp.CurveBuilder
+import java.util.Locale
+import kotlin.math.ln
+import kotlin.math.pow
+import kotlin.math.roundToInt
+
+private val GRAPHIC_LABELS = listOf("31", "62", "125", "250", "500", "1k", "2k", "4k", "8k", "16k")
+
+@Composable
+fun EqScreen(repo: Repository, profile: EqProfile, device: OutputDevice, volume: Double, profiles: List<EqProfile>) {
+    var tab by rememberSaveable { mutableIntStateOf(0) }
+    var picking by remember { mutableStateOf(false) }
+
+    LazyColumn(
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        item {
+            SectionCard {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(kindIcon(device.kind), null, tint = Accent)
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(device.name, fontWeight = FontWeight.SemiBold)
+                        Text(profile.name, color = TextDim, style = MaterialTheme.typography.bodySmall)
+                    }
+                    TextButton(onClick = { picking = true }) { Text("Change") }
+                }
+                Spacer(Modifier.height(12.dp))
+                CurveGraph(profile, volume)
+                val built = CurveBuilder.build(profile, volume)
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "Peak boost ${fmtDb(maxOf(0.0, built.peakDb))} · output gain ${fmtDb(built.preampDb.toDouble())}" +
+                        if (profile.autoPreamp) " (auto headroom)" else "",
+                    color = TextDim, style = MaterialTheme.typography.bodySmall,
+                )
+            }
+        }
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                FilterChip(selected = tab == 0, onClick = { tab = 0 }, label = { Text("Graphic") })
+                FilterChip(selected = tab == 1, onClick = { tab = 1 }, label = { Text("Parametric (${profile.paramBands.size})") })
+                Spacer(Modifier.weight(1f))
+                IconButton(onClick = {
+                    repo.editActive {
+                        if (tab == 0) it.copy(graphicGains = List(EqProfile.GRAPHIC_FREQS.size) { 0.0 })
+                        else it.copy(paramBands = emptyList(), customCurve = emptyList())
+                    }
+                }) { Icon(Icons.Filled.Refresh, "Reset", tint = TextDim) }
+            }
+        }
+        if (tab == 0) graphicSection(repo, profile) else parametricSection(repo, profile)
+    }
+
+    if (picking) {
+        ProfilePickerDialog(
+            title = "Profile for ${device.name}",
+            profiles = profiles,
+            selectedId = profile.id,
+            onPick = { id -> if (id != null) repo.assignDevice(device.key, id); picking = false },
+            onDismiss = { picking = false },
+        )
+    }
+}
+
+private fun LazyListScope.graphicSection(repo: Repository, profile: EqProfile) {
+    item {
+        SectionCard {
+            Row(Modifier.fillMaxWidth()) {
+                EqProfile.GRAPHIC_FREQS.indices.forEach { i ->
+                    VerticalFader(
+                        value = profile.graphicGains.getOrElse(i) { 0.0 },
+                        onChange = { v ->
+                            repo.editActive { p ->
+                                val g = p.graphicGains.toMutableList()
+                                while (g.size < EqProfile.GRAPHIC_FREQS.size) g.add(0.0)
+                                g[i] = v
+                                p.copy(graphicGains = g)
+                            }
+                        },
+                        label = GRAPHIC_LABELS[i],
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            Text("Drag to adjust · double-tap a fader to zero it", color = TextDim, style = MaterialTheme.typography.bodySmall)
+        }
+    }
+}
+
+private fun LazyListScope.parametricSection(repo: Repository, profile: EqProfile) {
+    if (profile.customCurve.isNotEmpty()) {
+        item {
+            SectionCard {
+                Text("Imported AutoEQ curve", fontWeight = FontWeight.SemiBold)
+                Text(
+                    "${profile.customCurve.size} points from a GraphicEQ file are applied on top of these bands.",
+                    color = TextDim, style = MaterialTheme.typography.bodySmall,
+                )
+            }
+        }
+    }
+    profile.paramBands.forEachIndexed { i, band ->
+        item(key = "band$i") {
+            ParamBandCard(
+                index = i,
+                band = band,
+                onEdit = { transform ->
+                    repo.editActive { p -> p.copy(paramBands = p.paramBands.mapIndexed { j, b -> if (j == i) transform(b) else b }) }
+                },
+                onDelete = { repo.editActive { p -> p.copy(paramBands = p.paramBands.filterIndexed { j, _ -> j != i }) } },
+            )
+        }
+    }
+    item {
+        OutlinedButton(
+            onClick = { repo.editActive { it.copy(paramBands = it.paramBands + ParamBand(FilterType.PEAK, 1000.0, 0.0, 1.0)) } },
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Icon(Icons.Filled.Add, null); Spacer(Modifier.width(6.dp)); Text("Add band")
+        }
+    }
+}
+
+private const val F_MIN = 20.0
+private const val F_RATIO = 1000.0 // 20 Hz .. 20 kHz
+private const val Q_MIN = 0.1
+private const val Q_RATIO = 200.0  // 0.1 .. 20
+
+@Composable
+private fun ParamBandCard(index: Int, band: ParamBand, onEdit: ((ParamBand) -> ParamBand) -> Unit, onDelete: () -> Unit) {
+    var menu by remember { mutableStateOf(false) }
+    SectionCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Band ${index + 1}", fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.width(8.dp))
+            Box {
+                AssistChip(onClick = { menu = true }, label = { Text(band.type.label) })
+                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    FilterType.entries.forEach { t ->
+                        DropdownMenuItem(text = { Text(t.label) }, onClick = {
+                            menu = false
+                            onEdit { b -> b.copy(type = t, q = if (t == FilterType.PEAK) b.q else 0.707) }
+                        })
+                    }
+                }
+            }
+            Spacer(Modifier.weight(1f))
+            Switch(checked = band.enabled, onCheckedChange = { on -> onEdit { it.copy(enabled = on) } })
+            IconButton(onClick = onDelete) { Icon(Icons.Filled.Delete, "Delete band", tint = TextDim) }
+        }
+        LabeledSlider(
+            "Frequency", ln(band.freq / F_MIN) / ln(F_RATIO), fmtHz(band.freq), 0.0..1.0,
+            onChange = { t ->
+                val f = F_MIN * F_RATIO.pow(t)
+                val rounded = if (f < 100) (f * 10).roundToInt() / 10.0 else f.roundToInt().toDouble()
+                onEdit { it.copy(freq = rounded) }
+            },
+        )
+        LabeledSlider(
+            "Gain", band.gainDb, fmtDb(band.gainDb), -15.0..15.0,
+            onChange = { g -> onEdit { it.copy(gainDb = (g * 10).roundToInt() / 10.0) } },
+            enabled = band.type.usesGain,
+        )
+        LabeledSlider(
+            "Q (width)", ln(band.q / Q_MIN) / ln(Q_RATIO), String.format(Locale.US, "%.2f", band.q), 0.0..1.0,
+            onChange = { t -> onEdit { it.copy(q = (Q_MIN * Q_RATIO.pow(t) * 100).roundToInt() / 100.0) } },
+        )
+    }
+}

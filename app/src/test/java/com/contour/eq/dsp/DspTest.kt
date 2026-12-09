@@ -1,0 +1,80 @@
+package com.contour.eq.dsp
+
+import com.contour.eq.data.EqProfile
+import com.contour.eq.data.FilterType
+import com.contour.eq.data.ParamBand
+import com.contour.eq.data.Presets
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import kotlin.math.abs
+
+class DspTest {
+    private fun r(type: FilterType, f: Double, g: Double, q: Double, at: Double) =
+        Biquad.from(ParamBand(type, f, g, q)).responseDb(at)
+
+    @Test fun peakHitsGainAtCentre() = assertEquals(6.0, r(FilterType.PEAK, 1000.0, 6.0, 1.0, 1000.0), 0.01)
+    @Test fun peakIsFlatFarAway() = assertEquals(0.0, r(FilterType.PEAK, 1000.0, 6.0, 1.0, 20000.0), 0.05)
+    @Test fun lowShelfFullGainBelow() = assertEquals(6.0, r(FilterType.LOW_SHELF, 105.0, 6.0, 0.7, 20.0), 0.1)
+    @Test fun lowShelfHalfGainAtCorner() = assertEquals(3.0, r(FilterType.LOW_SHELF, 105.0, 6.0, 0.7, 105.0), 0.05)
+    @Test fun highShelfFullGainAbove() = assertEquals(-4.0, r(FilterType.HIGH_SHELF, 8000.0, -4.0, 0.7, 20000.0), 0.1)
+    @Test fun highPassMinus3AtCutoff() = assertEquals(-3.01, r(FilterType.HIGH_PASS, 80.0, 0.0, 0.707, 80.0), 0.05)
+
+    @Test fun flatProfileIsFlat() {
+        val res = CurveBuilder.build(EqProfile("x", "x"))
+        assertTrue(res.bandGainsDb.all { abs(it) < 1e-6 })
+        assertEquals(0f, res.preampDb, 1e-6f)
+    }
+
+    @Test fun autoPreampRemovesPeak() {
+        val p = EqProfile("x", "x", graphicGains = listOf(6.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0))
+        val res = CurveBuilder.build(p)
+        assertEquals(-res.peakDb.toFloat(), res.preampDb, 0.01f)
+        assertTrue(res.peakDb > 5.0)
+    }
+
+    @Test fun bandCutoffsIncrease() {
+        val c = CurveBuilder.bandCutoffs
+        for (i in 1 until c.size) assertTrue(c[i] > c[i - 1])
+    }
+
+    @Test fun loudnessOnlyAtLowVolume() {
+        assertTrue(CurveBuilder.loudnessBands(1.0, 1.0).isEmpty())
+        assertTrue(CurveBuilder.loudnessBands(0.3, 1.0).first().gainDb > 5.0)
+    }
+
+    @Test fun parsesAutoEqParametric() {
+        val text = """
+            Preamp: -2.5 dB
+            Filter 1: ON LSC Fc 105 Hz Gain -0.4 dB Q 0.70
+            Filter 2: ON PK Fc 7148 Hz Gain 2.5 dB Q 1.39
+            Filter 3: OFF PK Fc 186 Hz Gain -1.3 dB Q 1.35
+        """.trimIndent()
+        val p = AutoEqParser.parse(text, "Test")
+        assertEquals(-2.5, p.preampDb, 1e-9)
+        assertEquals(3, p.paramBands.size)
+        assertEquals(FilterType.LOW_SHELF, p.paramBands[0].type)
+        assertEquals(7148.0, p.paramBands[1].freq, 1e-9)
+        assertEquals(false, p.paramBands[2].enabled)
+        assertEquals(false, p.autoPreamp)
+    }
+
+    @Test fun parsesAutoEqGraphic() {
+        val p = AutoEqParser.parse("GraphicEQ: 20 -1.0; 1000 0.0; 20000 3.0", "G")
+        assertEquals(3, p.customCurve.size)
+        assertEquals(1.5, CurveBuilder.interpolateCurve(p.customCurve, 4472.0), 0.05)
+    }
+
+    @Test fun exportRoundTrips() {
+        val src = Presets.all.first { it.id == Presets.SALNOTES_ZERO_ID }
+        val back = AutoEqParser.parse(AutoEqParser.export(src), "rt")
+        assertEquals(src.paramBands.size, back.paramBands.size)
+        assertEquals(src.preampDb, back.preampDb, 0.05)
+    }
+
+    @Test fun salnotesPresetPeakIsModest() {
+        val src = Presets.all.first { it.id == Presets.SALNOTES_ZERO_ID }
+        val res = CurveBuilder.build(src)
+        assertTrue(res.peakDb in 1.5..3.5)
+    }
+}
