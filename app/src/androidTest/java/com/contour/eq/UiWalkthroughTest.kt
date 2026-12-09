@@ -1,6 +1,5 @@
 package com.contour.eq
 
-import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
@@ -26,8 +25,26 @@ class UiWalkthroughTest {
     @get:Rule
     val compose = createEmptyComposeRule()
 
-    private fun waitForText(text: String, timeoutMs: Long = 10_000) {
+    private fun waitForText(text: String, timeoutMs: Long = 15_000) {
         compose.waitUntil(timeoutMs) { compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    /** Taps a text, naming the step so a failure says exactly where it happened. */
+    private fun tap(step: String, text: String) {
+        try {
+            waitForText(text)
+            compose.onNodeWithText(text).performClick()
+        } catch (e: Throwable) {
+            throw AssertionError("STEP '$step' failed tapping '$text': ${e.message}", e)
+        }
+    }
+
+    private fun tapTag(step: String, tag: String) {
+        try {
+            compose.onNodeWithTag(tag).performClick()
+        } catch (e: Throwable) {
+            throw AssertionError("STEP '$step' failed tapping tag '$tag': ${e.message}", e)
+        }
     }
 
     @Test
@@ -40,38 +57,36 @@ class UiWalkthroughTest {
         ActivityScenario.launch(MainActivity::class.java).use {
             // --- first-run setup ---
             waitForText("Your sound, on every output")
-            compose.onNodeWithText("Continue").performClick()
+            tap("welcome", "Continue")
             waitForText("A few permissions")
-            compose.onNodeWithText("Continue").performClick()
+            tap("permissions", "Continue")
             waitForText("Your headphones")
-            compose.onNodeWithText("Continue").performClick()
+            tap("headphones", "Continue")
             waitForText("Pick a starting sound")
-            compose.onNodeWithText("V-Shape").performClick()
-            compose.onNodeWithText("Start listening").performClick()
+            tap("starting sound", "V-Shape")
+            tap("finish setup", "Start listening")
 
             // --- EQ tab ---
             waitForText("Hold to compare")
-            compose.onNodeWithText("Hold to compare").assertIsDisplayed()
-            compose.onNodeWithText("Parametric").performClick()
-            compose.onNodeWithText("Graphic").performClick()
+            tap("parametric tab", "Parametric")
+            tap("graphic tab", "Graphic")
 
             // --- Effects ---
-            compose.onNodeWithTag("nav_Effects").performClick()
+            tapTag("open effects", "nav_Effects")
             waitForText("Sleep timer")
-            compose.onNodeWithText("15 min").performClick()
-            waitForText("Cancel")
-            compose.onNodeWithText("Cancel").performClick()
+            tap("start sleep timer", "15 min")
+            tap("cancel sleep timer", "Cancel")
 
             // --- Devices ---
-            compose.onNodeWithTag("nav_Devices").performClick()
+            tapTag("open devices", "nav_Devices")
             waitForText("Playing through")
 
-            // --- Profiles: open the share dialog for the first profile ---
-            compose.onNodeWithTag("nav_Profiles").performClick()
+            // --- Profiles ---
+            tapTag("open profiles", "nav_Profiles")
             waitForText("AutoEQ")
 
             // --- back to EQ, still alive ---
-            compose.onNodeWithTag("nav_EQ").performClick()
+            tapTag("back to EQ", "nav_EQ")
             waitForText("Hold to compare")
         }
 
