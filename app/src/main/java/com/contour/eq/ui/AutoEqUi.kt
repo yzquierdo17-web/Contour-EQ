@@ -34,11 +34,13 @@ import kotlinx.coroutines.launch
 fun CorrectionCard(repo: Repository, device: OutputDevice, correction: Correction?, autoChecked: Boolean, autoOn: Boolean) {
     if (device.kind == OutputKind.SPEAKER) return
     var searching by remember { mutableStateOf(false) }
+    var measuring by remember { mutableStateOf(false) }
+    if (measuring) RoomCorrectionDialog(repo, device) { measuring = false }
 
     SectionCard {
         IconTitle(
             if (correction?.auto == true) Icons.Filled.AutoAwesome else Icons.Filled.Headphones,
-            "Headphone correction",
+            "Sound correction",
         ) {
             if (correction != null) DepthSwitch(correction.enabled, { repo.setCorrectionEnabled(device.key, it) })
         }
@@ -46,7 +48,7 @@ fun CorrectionCard(repo: Repository, device: OutputDevice, correction: Correctio
             correction != null -> {
                 Text(correction.name, fontWeight = FontWeight.SemiBold)
                 Text(
-                    "AutoEQ · measured by ${correction.source.ifBlank { "AutoEQ" }}" +
+                    (if (correction.source == "your room measurement") "Room correction" else "AutoEQ · measured by ${correction.source.ifBlank { "AutoEQ" }}") +
                         if (correction.auto) " · found automatically" else "",
                     color = TextDim, style = MaterialTheme.typography.bodySmall,
                 )
@@ -95,6 +97,11 @@ fun CorrectionCard(repo: Repository, device: OutputDevice, correction: Correctio
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             DepthChip(if (correction == null) "Find my headphones" else "Change", false, onClick = { searching = true })
             if (correction != null) DepthChip("Remove", false, onClick = { repo.setCorrection(device.key, null) })
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Using a speaker?", color = TextDim, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+            DepthChip("Measure my room", false, onClick = { measuring = true })
         }
     }
 

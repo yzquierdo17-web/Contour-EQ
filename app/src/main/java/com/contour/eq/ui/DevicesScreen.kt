@@ -9,6 +9,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Headphones
+import androidx.compose.material.icons.filled.Headset
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.ui.platform.LocalContext
@@ -32,6 +33,7 @@ private sealed interface PickTarget {
     data class Kind(val kind: OutputKind) : PickTarget
     data object Default : PickTarget
     data class App(val pkg: String, val label: String) : PickTarget
+    data object Chat : PickTarget
 }
 
 @Composable
@@ -145,6 +147,23 @@ fun DevicesScreen(repo: Repository, state: AppState, current: OutputDevice) {
         }
         item {
             SectionCard {
+                IconTitle(Icons.Filled.Headset, "Voice chat mode")
+                Text(
+                    "While you're in a call or voice chat (Discord, WhatsApp, Meet…), switch game and media audio to a mix that leaves room for voices.",
+                    color = TextDim, style = MaterialTheme.typography.bodySmall,
+                )
+                SwitchRow("Use voice chat mode", null, state.chatEnabled) { repo.setChat(enabled = it) }
+                AssignRow(OutputKind.OTHER, "Profile during voice chat", nameOf(state.chatProfileId) ?: "Chat Mix") {
+                    target = PickTarget.Chat
+                }
+                Text(
+                    "Android keeps voices in their own stream, so this shapes the game and music around them rather than the voices themselves.",
+                    color = TextDim, style = MaterialTheme.typography.bodySmall,
+                )
+            }
+        }
+        item {
+            SectionCard {
                 IconTitle(Icons.Filled.Layers, "Fallback")
                 AssignRow(OutputKind.OTHER, "Default profile", nameOf(state.defaultProfileId) ?: "Flat") {
                     target = PickTarget.Default
@@ -175,6 +194,11 @@ fun DevicesScreen(repo: Repository, state: AppState, current: OutputDevice) {
             "Profile for ${t.label}", profiles, state.appProfiles[t.pkg],
             allowNone = "No app profile",
             onPick = { repo.assignApp(t.pkg, it); target = null },
+            onDismiss = { target = null },
+        )
+        PickTarget.Chat -> ProfilePickerDialog(
+            "Profile during voice chat", profiles, state.chatProfileId,
+            onPick = { id -> if (id != null) repo.setChat(profileId = id); target = null },
             onDismiss = { target = null },
         )
         null -> Unit

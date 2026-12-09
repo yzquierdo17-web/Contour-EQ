@@ -4,6 +4,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.filled.Bedtime
+import androidx.compose.material.icons.filled.Wallpaper
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
@@ -36,6 +37,7 @@ fun EffectsScreen(repo: Repository, profile: EqProfile, state: AppState, status:
     if (hearingTest) HearingTestDialog(repo) { hearingTest = false }
 
     val sleepUntil by repo.sleepUntil.collectAsStateWithLifecycle()
+    val context = androidx.compose.ui.platform.LocalContext.current
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(sleepUntil) {
         while (sleepUntil != null) { now = System.currentTimeMillis(); kotlinx.coroutines.delay(1000) }
@@ -200,10 +202,29 @@ fun EffectsScreen(repo: Repository, profile: EqProfile, state: AppState, status:
         }
         item {
             SectionCard {
+                IconTitle(Icons.Filled.Wallpaper, "Visualizer wallpaper")
+                Text(
+                    "3D spectrum bars on your home and lock screen that move with whatever is playing. Pauses when hidden, so it doesn't drain the battery.",
+                    color = TextDim, style = MaterialTheme.typography.bodySmall,
+                )
+                Spacer(Modifier.height(8.dp))
+                DepthChip("Set as wallpaper", false, onClick = {
+                    val i = android.content.Intent(android.app.WallpaperManager.ACTION_CHANGE_LIVE_WALLPAPER).putExtra(
+                        android.app.WallpaperManager.EXTRA_LIVE_WALLPAPER_COMPONENT,
+                        android.content.ComponentName(context, com.contour.eq.service.VisualizerWallpaper::class.java),
+                    )
+                    try { context.startActivity(i) } catch (_: Exception) {
+                        context.startActivity(android.content.Intent(android.app.WallpaperManager.ACTION_LIVE_WALLPAPER_CHOOSER))
+                    }
+                })
+            }
+        }
+        item {
+            SectionCard {
                 IconTitle(Icons.Filled.Memory, "Engine")
                 SwitchRow(
                     "Global mode",
-                    "Apply to all audio (games, browsers, any app). Works on most phones.",
+                    "Apply to all audio (games, browsers, any app). If music apps sound unchanged with this on, turn it off to process them directly.",
                     state.globalMode,
                 ) { repo.setGlobalMode(it) }
                 Spacer(Modifier.height(6.dp))
@@ -219,8 +240,12 @@ fun EffectsScreen(repo: Repository, profile: EqProfile, state: AppState, status:
                 )
                 StatusLine(
                     "App sessions",
-                    if (status.sessions.isEmpty()) "None yet — press play in Spotify, YouTube Music, Poweramp…"
-                    else status.sessions.values.distinct().joinToString { it.substringAfterLast('.') },
+                    when {
+                        status.sessions.isEmpty() -> "None yet — press play in Spotify, YouTube Music, Poweramp…"
+                        status.globalAttached -> status.sessions.values.distinct().joinToString { it.substringAfterLast('.') } +
+                            " (standing by: global mix already covers them)"
+                        else -> status.sessions.values.distinct().joinToString { it.substringAfterLast('.') }
+                    },
                     status.sessions.isNotEmpty(),
                 )
             }

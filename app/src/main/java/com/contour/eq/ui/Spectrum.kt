@@ -40,7 +40,7 @@ fun rememberSpectrum(active: Boolean): MutableState<FloatArray?> {
                 override fun onWaveFormDataCapture(visualizer: Visualizer?, waveform: ByteArray?, samplingRate: Int) {}
                 override fun onFftDataCapture(visualizer: Visualizer?, fft: ByteArray?, samplingRate: Int) {
                     if (fft == null) return
-                    val bins = toBins(fft, rateHz())
+                    val bins = spectrumBins(fft, rateHz(), BINS)
                     for (i in 0 until BINS) {
                         // fast attack, slow release, like a real analyzer
                         smooth[i] = if (bins[i] > smooth[i]) bins[i] else smooth[i] * 0.82f + bins[i] * 0.18f
@@ -62,8 +62,9 @@ fun rememberSpectrum(active: Boolean): MutableState<FloatArray?> {
     return state
 }
 
-/** Turns Android's packed FFT bytes into BINS log-spaced levels in 0..1. */
-private fun toBins(fft: ByteArray, sampleRate: Double): FloatArray {
+/** Turns Android's packed FFT bytes into [count] log-spaced levels in 0..1. */
+fun spectrumBins(fft: ByteArray, sampleRate: Double, count: Int): FloatArray {
+    val BINS = count
     val n = fft.size // captureSize; bins k = 1 .. n/2-1 at k * sr / n
     val out = FloatArray(BINS)
     val fMin = 25.0; val fMax = min(20000.0, sampleRate / 2)

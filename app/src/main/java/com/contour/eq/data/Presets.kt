@@ -8,6 +8,7 @@ import com.contour.eq.data.FilterType.PEAK
 object Presets {
     const val FLAT_ID = "preset.flat"
     const val SALNOTES_ZERO_ID = "preset.autoeq.salnotes_zero"
+    const val CHAT_MIX_ID = "preset.chat_mix"
 
     private fun g(id: String, name: String, vararg gains: Double) =
         EqProfile(id = id, name = name, graphicGains = gains.toList(), builtIn = true)
@@ -34,6 +35,16 @@ object Presets {
                 ParamBand(PEAK, 4000.0, 4.0, 1.4),
                 ParamBand(HIGH_SHELF, 9000.0, 1.0, 0.7),
             ),
+        ),
+        EqProfile(
+            id = CHAT_MIX_ID, name = "Chat Mix", builtIn = true,
+            // Game/music step back where voices live, so teammates stay clear
+            paramBands = listOf(
+                ParamBand(LOW_SHELF, 150.0, -2.0, 0.7),
+                ParamBand(PEAK, 1200.0, -2.5, 0.9),
+                ParamBand(PEAK, 2800.0, -3.5, 0.8),
+            ),
+            leveler = true, levelerStrength = 0.5,
         ),
         EqProfile(
             id = "preset.late_night", name = "Late Night", builtIn = true,

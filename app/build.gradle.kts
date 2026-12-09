@@ -14,8 +14,9 @@ android {
         // DynamicsProcessing (the multi-band EQ + limiter engine) needs Android 9+
         minSdk = 28
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0"
+        // Every CI build gets a higher version so it installs as an update
+        versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
+        versionName = "1.2." + (System.getenv("GITHUB_RUN_NUMBER") ?: "0")
     }
 
     // One permanent key (committed on purpose: personal sideloaded app) so every new

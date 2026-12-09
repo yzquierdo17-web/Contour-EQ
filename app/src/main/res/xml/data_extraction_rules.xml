@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android backs up your profiles, devices and settings to your Google account and restores
+     them when you set up a new phone. The downloadable AutoEQ list is skipped (re-downloads). -->
+<data-extraction-rules>
+    <cloud-backup>
+        <include domain="file" path="contour_state.json" />
+    </cloud-backup>
+    <device-transfer>
+        <include domain="file" path="contour_state.json" />
+    </device-transfer>
+</data-extraction-rules>

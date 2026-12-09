@@ -11,6 +11,7 @@ import androidx.compose.material.icons.automirrored.filled.Redo
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Headset
 import androidx.compose.material.icons.filled.SettingsBackupRestore
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -47,7 +48,7 @@ private val GRAPHIC_LABELS = listOf("31", "62", "125", "250", "500", "1k", "2k",
 @Composable
 fun EqScreen(
     repo: Repository, profile: EqProfile, device: OutputDevice, volume: Double, profiles: List<EqProfile>,
-    appLabel: String?, appPkg: String?, state: AppState,
+    appLabel: String?, appPkg: String?, state: AppState, chatActive: Boolean = false,
 ) {
     val correction = state.deviceCorrections[device.key]
     var tab by rememberSaveable { mutableIntStateOf(0) }
@@ -69,12 +70,16 @@ fun EqScreen(
     val header: @Composable () -> Unit = {
             SectionCard {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(if (appLabel != null) Icons.Filled.Apps else kindIcon(device.kind), null, tint = Accent)
+                    Icon(if (chatActive) Icons.Filled.Headset else if (appLabel != null) Icons.Filled.Apps else kindIcon(device.kind), null, tint = Accent)
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
                         Text(appLabel ?: device.name, fontWeight = FontWeight.SemiBold)
                         Text(
-                            profile.name + if (appLabel != null) " · app profile on ${device.name}" else "",
+                            profile.name + when {
+                                chatActive -> " · while you're in a call or voice chat"
+                                appLabel != null -> " · app profile on ${device.name}"
+                                else -> ""
+                            },
                             color = TextDim, style = MaterialTheme.typography.bodySmall,
                         )
                     }
@@ -219,7 +224,11 @@ fun EqScreen(
             selectedId = profile.id,
             onPick = { id ->
                 if (id != null) {
-                    if (appPkg != null) repo.assignApp(appPkg, id) else repo.assignDevice(device.key, id)
+                    when {
+                        chatActive -> repo.setChat(profileId = id)
+                        appPkg != null -> repo.assignApp(appPkg, id)
+                        else -> repo.assignDevice(device.key, id)
+                    }
                 }
                 picking = false
             },

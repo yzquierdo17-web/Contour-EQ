@@ -51,7 +51,12 @@ class EffectEngine(private val repo: Repository) {
             val virt = createVirtualizer(session)
             val chain = Chain(session, owner, dp, virt)
             chains[session] = chain
-            lastProfile?.let { applyTo(chain, it, lastEnabled, shown ?: CurveBuilder.build(it, lastVolume)) }
+            lastProfile?.let { p ->
+                val c = shown ?: CurveBuilder.build(p, lastVolume)
+                // Attaching the global mix changes which chains should process: refresh all.
+                if (session == GLOBAL_SESSION) chains.values.forEach { applyTo(it, p, lastEnabled, c) }
+                else applyTo(chain, p, lastEnabled, c)
+            }
             publish()
             true
         } catch (e: Throwable) {
@@ -66,8 +71,20 @@ class EffectEngine(private val repo: Repository) {
     @Synchronized
     fun detach(session: Int) {
         chains.remove(session)?.let { releaseChain(it) }
+        // Global mix gone: app sessions take over processing their own audio.
+        if (session == GLOBAL_SESSION) lastProfile?.let { p ->
+            val c = shown ?: CurveBuilder.build(p, lastVolume)
+            chains.values.forEach { applyTo(it, p, lastEnabled, c) }
+        }
         publish()
     }
+
+    /**
+     * Audio from an app session also flows through the global mix, so processing both
+     * would apply the EQ twice. While the global mix is attached, app sessions stand by.
+     */
+    private fun shouldProcess(chain: Chain) =
+        chain.session == GLOBAL_SESSION || !chains.containsKey(GLOBAL_SESSION)
 
     @Synchronized
     fun isAttached(session: Int) = chains.containsKey(session)
@@ -188,7 +205,7 @@ class EffectEngine(private val repo: Repository) {
     private fun applyTo(chain: Chain, profile: EqProfile, enabled: Boolean, curve: CurveBuilder.Result) {
         val dp = chain.dp
         try {
-            if (!enabled) {
+            if (!enabled || !shouldProcess(chain)) {
                 dp.setEnabled(false)
                 chain.virtualizer?.setEnabled(false)
                 return

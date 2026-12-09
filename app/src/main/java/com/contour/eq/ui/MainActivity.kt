@@ -99,8 +99,11 @@ fun MainScreen(repo: Repository, sharedLink: String? = null, onLinkHandled: () -
     val volume by repo.volume.collectAsStateWithLifecycle()
     val fgApp by repo.foregroundApp.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    val overridePkg = repo.overridingApp(state, fgApp)
-    val overrideLabel = overridePkg?.let { remember(it) { ForegroundAppTracker.labelOf(context, it) } }
+    val inChat by repo.inChat.collectAsStateWithLifecycle()
+    val chatActive = state.chatEnabled && inChat
+    val overridePkg = if (chatActive) null else repo.overridingApp(state, fgApp)
+    val appLabel = overridePkg?.let { remember(it) { ForegroundAppTracker.labelOf(context, it) } }
+    val overrideLabel = if (chatActive) "Voice chat" else appLabel
     var tab by rememberSaveable { mutableIntStateOf(0) }
 
     val profile = repo.activeProfile(state, device, fgApp)
@@ -156,7 +159,7 @@ fun MainScreen(repo: Repository, sharedLink: String? = null, onLinkHandled: () -
     ) { pad ->
         Crossfade(targetState = tab, modifier = Modifier.padding(pad).fillMaxSize(), label = "tabs") { current ->
             when (current) {
-                0 -> EqScreen(repo, profile, device, volume, profiles, overrideLabel, overridePkg, state)
+                0 -> EqScreen(repo, profile, device, volume, profiles, overrideLabel, overridePkg, state, chatActive)
                 1 -> EffectsScreen(repo, profile, state, status, volume)
                 2 -> DevicesScreen(repo, state, device)
                 else -> ProfilesScreen(repo, state, profile, device)

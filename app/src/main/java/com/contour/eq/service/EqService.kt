@@ -116,6 +116,15 @@ class EqService : Service() {
 
         scope.launch { repo.sleepUntil.collect { runSleep(it) } }
 
+        // Voice chat detection: calls and VoIP apps put audio in communication mode
+        scope.launch {
+            while (true) {
+                val m = audioManager.mode
+                repo.onChatChanged(m == AudioManager.MODE_IN_COMMUNICATION || m == AudioManager.MODE_IN_CALL)
+                kotlinx.coroutines.delay(1500)
+            }
+        }
+
         // AutoEQ: when new Bluetooth headphones connect, find and apply their correction
         val catalog = AutoEqCatalog(this)
         scope.launch {
@@ -140,8 +149,13 @@ class EqService : Service() {
         // Re-apply on profile edit, route/app/volume change, or A/B bypass
         scope.launch {
             combine(
-                combine(repo.state, repo.currentDevice, repo.volume, repo.foregroundApp, repo.bypass) { s, device, vol, app, bypass ->
-                    Applied(repo.effectiveProfile(s, device, app), vol, s.enabled && !bypass, s.enabled, device.name, app)
+                combine(
+                    repo.state, repo.currentDevice, repo.volume, repo.foregroundApp,
+                    combine(repo.bypass, repo.inChat) { b, c -> b to c },
+                ) { s, device, vol, app, flags ->
+                    val bypass = flags.first
+                    val label = if (repo.chatOverride(s)) "Voice chat" else app?.let { ForegroundAppTracker.labelOf(this@EqService, it) }
+                    Applied(repo.effectiveProfile(s, device, app), vol, s.enabled && !bypass, s.enabled, device.name, label)
                 },
                 repo.sleepUntil,
             ) { a, sleep ->
@@ -149,7 +163,7 @@ class EqService : Service() {
                 if (sleep != null) a.copy(profile = a.profile.copy(loudness = true, leveler = true, levelerStrength = maxOf(0.6, a.profile.levelerStrength))) else a
             }.distinctUntilChanged().collectLatest { a ->
                 engine.apply(a.profile, a.volume, a.processing)
-                val where = a.app?.let { ForegroundAppTracker.labelOf(this@EqService, it) } ?: a.deviceName
+                val where = a.app ?: a.deviceName
                 updateNotification(if (a.enabled) "$where · ${a.profile.name}" else "Paused")
                 ContourWidget.updateAll(this@EqService)
                 ContourTile.refresh(this@EqService)

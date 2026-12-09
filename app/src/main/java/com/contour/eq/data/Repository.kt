@@ -68,12 +68,23 @@ class Repository private constructor(context: Context) {
     fun profile(id: String, s: AppState = _state.value): EqProfile =
         allProfiles(s).firstOrNull { it.id == id } ?: Presets.all.first()
 
+    /** True while a phone call or voice chat has the audio system in communication mode. */
+    private val _inChat = MutableStateFlow(false)
+    val inChat: StateFlow<Boolean> = _inChat.asStateFlow()
+    fun onChatChanged(active: Boolean) { _inChat.value = active }
+    fun setChat(enabled: Boolean? = null, profileId: String? = null) = _state.update { s ->
+        s.copy(chatEnabled = enabled ?: s.chatEnabled, chatProfileId = profileId ?: s.chatProfileId)
+    }
+
+    fun chatOverride(s: AppState = _state.value): Boolean = s.chatEnabled && _inChat.value
+
     /** The app whose own profile is in charge right now, if any. */
     fun overridingApp(s: AppState = _state.value, app: String? = _foregroundApp.value): String? =
         if (s.perAppEnabled && app != null && s.appProfiles.containsKey(app)) app else null
 
     fun resolveProfileId(device: OutputDevice, s: AppState = _state.value, app: String? = _foregroundApp.value): String =
-        overridingApp(s, app)?.let { s.appProfiles[it] }
+        (if (chatOverride(s)) s.chatProfileId else null)
+            ?: overridingApp(s, app)?.let { s.appProfiles[it] }
             ?: s.deviceProfiles[device.key] ?: s.kindProfiles[device.kind] ?: s.defaultProfileId
 
     fun activeProfile(
@@ -117,7 +128,12 @@ class Repository private constructor(context: Context) {
         snapshotForUndo()
         _state.update { s ->
             val current = activeProfile(s, device, app)
-            if (current.builtIn) {
+            if (current.builtIn && chatOverride(s)) {
+                val copy = transform(current).copy(
+                    id = UUID.randomUUID().toString(), name = "${current.name} – voice chat", builtIn = false, basedOn = current.id,
+                )
+                s.copy(profiles = s.profiles + copy, chatProfileId = copy.id)
+            } else if (current.builtIn) {
                 val appKey = overridingApp(s, app)
                 val copy = transform(current).copy(
                     id = UUID.randomUUID().toString(),

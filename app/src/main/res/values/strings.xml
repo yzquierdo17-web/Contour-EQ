@@ -1,4 +1,5 @@
 <resources>
     <string name="app_name">Contour EQ</string>
     <string name="widget_desc">Switch the EQ and presets from your home screen</string>
+    <string name="wallpaper_desc">3D spectrum bars that move with your music</string>
 </resources>

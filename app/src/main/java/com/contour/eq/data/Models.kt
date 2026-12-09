@@ -174,4 +174,7 @@ data class AppState(
     val choiceCounts: Map<String, Int> = emptyMap(),
     val dismissedSuggestions: Set<String> = emptySet(),
     val smartSuggestions: Boolean = true,
+    /** Switch to [chatProfileId] while a call or voice chat (Discord, WhatsApp…) is active. */
+    val chatEnabled: Boolean = false,
+    val chatProfileId: String = Presets.CHAT_MIX_ID,
 )

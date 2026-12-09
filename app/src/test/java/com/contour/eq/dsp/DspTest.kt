@@ -160,4 +160,27 @@ class DspTest {
         assertTrue(res.bandGainsL[0] < -5f)
         assertTrue(abs(res.bandGainsL[CurveBuilder.bandCenters.indexOfFirst { it > 3000 }]) < 0.5f)
     }
+
+    @Test fun roomFitCutsBassPeakAndLimitsBoost() {
+        val f = RoomFit.FREQS
+        // flat room with an 8 dB mode at ~80 Hz and a 10 dB null at ~2 kHz
+        val measured = DoubleArray(f.size) { i ->
+            Biquad.from(ParamBand(FilterType.PEAK, 80.0, 8.0, 4.0)).responseDb(f[i]) +
+                Biquad.from(ParamBand(FilterType.PEAK, 2000.0, -10.0, 5.0)).responseDb(f[i])
+        }
+        val desired = RoomFit.desired(measured)
+        assertTrue(desired.all { it <= RoomFit.MAX_BOOST + 1e-9 })
+        val bands = RoomFit.fit(desired)
+        assertTrue(bands.isNotEmpty() && bands.size <= 8)
+        val bass = bands.minByOrNull { abs(it.freq - 80) }!!
+        assertTrue("expected a cut near 80 Hz, got $bass", bass.gainDb < -4 && bass.freq in 60.0..110.0)
+        val (before, after) = RoomFit.error(desired, bands)
+        assertTrue(after < before * 0.5)
+    }
+
+    @Test fun goertzelFindsTone() {
+        val sr = 48000
+        val s = ShortArray(4800) { (kotlin.math.sin(2 * Math.PI * 1000 * it / sr) * 8000).toInt().toShort() }
+        assertTrue(RoomFit.goertzel(s, 0, s.size, 1000.0, sr) > 10 * RoomFit.goertzel(s, 0, s.size, 3000.0, sr))
+    }
 }
