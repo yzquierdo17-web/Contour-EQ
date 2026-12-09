@@ -74,14 +74,6 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         forwardSession(intent)
         readLink(intent)
-        // Motion lighting follows the setting while the app is on screen
-        lifecycleScope.launch {
-            repeatOnLifecycle(Lifecycle.State.RESUMED) {
-                repo.state.map { it.motionLighting }.distinctUntilChanged().collect { on ->
-                    if (on) tilt.start() else tilt.stop()
-                }
-            }
-        }
     }
 
     /** A shared profile link (contoureq://profile/...) opened from chat, browser or camera. */
