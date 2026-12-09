@@ -5,11 +5,25 @@ import android.content.Intent
 import android.media.audiofx.AudioEffect
 import android.os.Build
 import android.os.Bundle
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.Crossfade
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.text.font.FontWeight
@@ -45,6 +59,14 @@ class MainActivity : ComponentActivity() {
 
         forwardSession(intent)
         readLink(intent)
+        // Motion lighting follows the setting while the app is on screen
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                repo.state.map { it.motionLighting }.distinctUntilChanged().collect { on ->
+                    if (on) tilt.start() else tilt.stop()
+                }
+            }
+        }
         setContent { ContourTheme { MainScreen(repo, pendingLink.value) { pendingLink.value = null } } }
     }
 
@@ -52,6 +74,14 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         forwardSession(intent)
         readLink(intent)
+        // Motion lighting follows the setting while the app is on screen
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                repo.state.map { it.motionLighting }.distinctUntilChanged().collect { on ->
+                    if (on) tilt.start() else tilt.stop()
+                }
+            }
+        }
     }
 
     /** A shared profile link (contoureq://profile/...) opened from chat, browser or camera. */
@@ -73,6 +103,13 @@ class MainActivity : ComponentActivity() {
                     .putExtra(EqService.EXTRA_FORWARDED, open)
             )
         } catch (_: Exception) {}
+    }
+
+    private val tilt by lazy { TiltLight(this) }
+
+    override fun onPause() {
+        super.onPause()
+        tilt.stop()
     }
 
     override fun onResume() {
@@ -140,24 +177,20 @@ fun MainScreen(repo: Repository, sharedLink: String? = null, onLinkHandled: () -
             }
         },
         bottomBar = {
-            NavigationBar(
-                containerColor = Color.Transparent,
-                modifier = Modifier.navigationBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp).raised(28.dp, 18.dp),
-                windowInsets = WindowInsets(0, 0, 0, 0),
-            ) {
-                tabs.forEachIndexed { i, t ->
-                    NavigationBarItem(
-                        selected = tab == i,
-                        onClick = { tab = i },
-                        icon = { Icon(t.icon, null) },
-                        colors = NavigationBarItemDefaults.colors(indicatorColor = SunkTop),
-                        label = { Text(t.label) },
-                    )
-                }
-            }
+            DepthNavBar(tabs.map { it.label to it.icon }, tab) { tab = it }
         },
     ) { pad ->
-        Crossfade(targetState = tab, modifier = Modifier.padding(pad).fillMaxSize(), label = "tabs") { current ->
+        AnimatedContent(
+            targetState = tab,
+            modifier = Modifier.padding(pad).fillMaxSize(),
+            transitionSpec = {
+                // Screens slide in from depth: the old one sinks back, the new one rises forward
+                val dir = if (targetState > initialState) 1 else -1
+                (slideInHorizontally(tween(320)) { it * dir / 5 } + fadeIn(tween(260)) + scaleIn(tween(320), initialScale = 0.93f)) togetherWith
+                    (slideOutHorizontally(tween(320)) { -it * dir / 5 } + fadeOut(tween(200)) + scaleOut(tween(320), targetScale = 0.93f))
+            },
+            label = "tabs",
+        ) { current ->
             when (current) {
                 0 -> EqScreen(repo, profile, device, volume, profiles, overrideLabel, overridePkg, state, chatActive)
                 1 -> EffectsScreen(repo, profile, state, status, volume)

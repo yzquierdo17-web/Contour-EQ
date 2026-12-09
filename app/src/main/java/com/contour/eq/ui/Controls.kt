@@ -2,12 +2,19 @@ package com.contour.eq.ui
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -28,6 +35,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -168,6 +176,17 @@ fun DepthSwitch(checked: Boolean, onChange: (Boolean) -> Unit, enabled: Boolean 
 @Composable
 fun PowerButton(on: Boolean, onToggle: () -> Unit) {
     val haptic = LocalHapticFeedback.current
+    val breathe by rememberInfiniteTransition(label = "power").animateFloat(
+        0.35f, 1f, infiniteRepeatable(tween(1800), RepeatMode.Reverse), label = "glow",
+    )
+    Box(Modifier.size(46.dp), contentAlignment = Alignment.Center) {
+    if (on) {
+        // glow spills past the button on purpose
+        Canvas(Modifier.matchParentSize()) {
+            val r = size.width * 0.8f
+            drawCircle(Brush.radialGradient(listOf(Accent.copy(alpha = 0.3f * breathe), Color.Transparent), radius = r), radius = r)
+        }
+    }
     Box(
         Modifier
             .size(46.dp)
@@ -180,6 +199,7 @@ fun PowerButton(on: Boolean, onToggle: () -> Unit) {
         contentAlignment = Alignment.Center,
     ) {
         Icon(Icons.Filled.PowerSettingsNew, if (on) "Turn EQ off" else "Turn EQ on", tint = if (on) Accent else TextDim)
+    }
     }
 }
 
@@ -212,3 +232,58 @@ fun Sparkline(profile: EqProfile, modifier: Modifier = Modifier) {
     }
 }
 
+
+/** Floating 3D navigation bar: the selected tab sits in a lit socket and pops up. */
+@Composable
+fun DepthNavBar(items: List<Pair<String, ImageVector>>, selected: Int, onSelect: (Int) -> Unit) {
+    val haptic = LocalHapticFeedback.current
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(horizontal = 14.dp, vertical = 10.dp)
+            .raised(30.dp, 20.dp)
+            .padding(horizontal = 6.dp, vertical = 8.dp),
+    ) {
+        items.forEachIndexed { i, (label, icon) ->
+            val on = i == selected
+            val pop by animateFloatAsState(if (on) 1f else 0f, spring(dampingRatio = 0.55f, stiffness = 380f), label = "pop")
+            Column(
+                Modifier
+                    .weight(1f)
+                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
+                        if (!on) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onSelect(i)
+                    },
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Box(
+                    Modifier
+                        .size(width = 56.dp, height = 34.dp)
+                        .graphicsLayer {
+                            translationY = -4.dp.toPx() * pop
+                            scaleX = 1f + 0.08f * pop; scaleY = 1f + 0.08f * pop
+                        }
+                        .then(if (on) Modifier.sunken(17.dp) else Modifier),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (pop > 0.01f) {
+                        Canvas(Modifier.matchParentSize()) {
+                            drawCircle(
+                                Brush.radialGradient(listOf(Accent.copy(alpha = 0.35f * pop), Color.Transparent)),
+                                radius = size.width * 0.55f,
+                            )
+                        }
+                    }
+                    Icon(icon, label, tint = if (on) Accent else TextDim, modifier = Modifier.size(22.dp))
+                }
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    label, style = MaterialTheme.typography.labelSmall,
+                    color = if (on) Accent else TextDim,
+                    fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
+                )
+            }
+        }
+    }
+}

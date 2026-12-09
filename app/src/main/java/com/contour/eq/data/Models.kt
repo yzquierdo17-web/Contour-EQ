@@ -177,4 +177,6 @@ data class AppState(
     /** Switch to [chatProfileId] while a call or voice chat (Discord, WhatsApp…) is active. */
     val chatEnabled: Boolean = false,
     val chatProfileId: String = Presets.CHAT_MIX_ID,
+    /** Lighting and shadows follow the phone's tilt. */
+    val motionLighting: Boolean = true,
 )

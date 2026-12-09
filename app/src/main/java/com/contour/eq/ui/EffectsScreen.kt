@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.Wallpaper
+import androidx.compose.material.icons.filled.Palette
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
@@ -217,6 +218,16 @@ fun EffectsScreen(repo: Repository, profile: EqProfile, state: AppState, status:
                         context.startActivity(android.content.Intent(android.app.WallpaperManager.ACTION_LIVE_WALLPAPER_CHOOSER))
                     }
                 })
+            }
+        }
+        item {
+            SectionCard {
+                IconTitle(Icons.Filled.Palette, "Appearance")
+                SwitchRow(
+                    "Motion lighting",
+                    "Light and shadows follow your phone's tilt. Turn off to save a little battery.",
+                    state.motionLighting,
+                ) { repo.setMotionLighting(it) }
             }
         }
         item {

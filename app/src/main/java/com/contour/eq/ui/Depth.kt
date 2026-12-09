@@ -1,10 +1,13 @@
 package com.contour.eq.ui
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.shape.RoundedCornerShape
+import android.graphics.BlurMaskFilter
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.RoundRect
@@ -30,29 +33,84 @@ val RaisedBottom = Color(0xFF14161C)
 val SunkTop = Color(0xFF07080B)
 val SunkBottom = Color(0xFF14161D)
 
-/** A slab that sits above the page. */
-fun Modifier.raised(radius: Dp = 22.dp, elevation: Dp = 14.dp): Modifier {
-    val shape = RoundedCornerShape(radius)
-    return this
-        .shadow(elevation, shape, ambientColor = Color.Black, spotColor = Color.Black)
-        .background(Brush.verticalGradient(listOf(RaisedTop, RaisedBottom)), shape)
-        .border(
-            1.dp,
-            Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.16f), Color.White.copy(alpha = 0.02f), Color.Black.copy(alpha = 0.5f))),
-            shape,
-        )
+/**
+ * Where the light is, as the phone tilts: x/y in -1..1 (0,0 = light straight above).
+ * Written by the tilt sensor; read only while drawing, so motion lighting costs
+ * a redraw, never a recomposition.
+ */
+object Light {
+    val tilt = mutableStateOf(Offset.Zero)
 }
 
-/** A well pressed into the surface. */
-fun Modifier.sunken(radius: Dp = 16.dp): Modifier {
-    val shape = RoundedCornerShape(radius)
-    return this
-        .background(Brush.verticalGradient(listOf(SunkTop, SunkBottom)), shape)
-        .border(
-            1.dp,
-            Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.7f), Color.White.copy(alpha = 0.09f))),
-            shape,
+/**
+ * A slab that sits above the page: soft shadow cast away from the light, a body lit
+ * from the light's side, a specular sheen and a bright rim on the lit edge.
+ * [press] 0..1 pushes it down into the page.
+ */
+fun Modifier.raised(radius: Dp = 22.dp, elevation: Dp = 14.dp, press: Float = 0f): Modifier = this.drawWithCache {
+    val r = radius.toPx()
+    val cr = CornerRadius(r)
+    val elev = elevation.toPx() * (1f - 0.75f * press)
+    val shadowPaint = Paint().asFrameworkPaint().apply {
+        isAntiAlias = true
+        color = android.graphics.Color.argb(165, 0, 0, 0)
+        if (elev > 0.5f) maskFilter = BlurMaskFilter(elev * 0.9f, BlurMaskFilter.Blur.NORMAL)
+    }
+    onDrawBehind {
+        val t = Light.tilt.value
+        val w = size.width; val h = size.height
+        // 1) shadow, falling away from the light
+        if (elev > 0.5f) {
+            val dx = -t.x * elev * 0.7f
+            val dy = elev * 0.5f - t.y * elev * 0.45f
+            drawIntoCanvas { c ->
+                c.nativeCanvas.drawRoundRect(dx + elev * 0.15f, dy + elev * 0.25f, w + dx - elev * 0.15f, h + dy, r, r, shadowPaint)
+            }
+        }
+        // 2) body: lit side lighter
+        val lx = w * (0.5f + t.x * 0.5f)
+        drawRoundRect(
+            Brush.linearGradient(listOf(RaisedTop, RaisedBottom), start = Offset(lx, 0f), end = Offset(w - lx, h)),
+            cornerRadius = cr,
         )
+        // 3) specular sheen where the light hits
+        drawRoundRect(
+            Brush.radialGradient(
+                listOf(Color.White.copy(alpha = 0.075f), Color.Transparent),
+                center = Offset(w * (0.5f + t.x * 0.42f), h * (0.08f + t.y * 0.25f).coerceIn(0f, 0.6f)),
+                radius = maxOf(w, h) * 0.75f,
+            ),
+            cornerRadius = cr,
+        )
+        // 4) rim: bright on the lit edge, dark on the far edge
+        drawRoundRect(
+            Brush.linearGradient(
+                listOf(Color.White.copy(alpha = 0.2f), Color.White.copy(alpha = 0.03f), Color.Black.copy(alpha = 0.55f)),
+                start = Offset(w * (0.5f + t.x * 0.6f), 0f), end = Offset(w * (0.5f - t.x * 0.6f), h),
+            ),
+            cornerRadius = cr, style = Stroke(1.dp.toPx()),
+        )
+        if (press > 0f) drawRoundRect(Color.Black.copy(alpha = 0.28f * press), cornerRadius = cr)
+    }
+}
+
+/** A well pressed into the surface: shaded on the light's side by its own lip. */
+fun Modifier.sunken(radius: Dp = 16.dp): Modifier = this.drawBehind {
+    val t = Light.tilt.value
+    val r = radius.toPx()
+    val w = size.width; val h = size.height
+    val lx = w * (0.5f + t.x * 0.5f)
+    drawRoundRect(
+        Brush.linearGradient(listOf(SunkTop, SunkBottom), start = Offset(lx, 0f), end = Offset(w - lx, h)),
+        cornerRadius = CornerRadius(r),
+    )
+    drawRoundRect(
+        Brush.linearGradient(
+            listOf(Color.Black.copy(alpha = 0.75f), Color.White.copy(alpha = 0.1f)),
+            start = Offset(lx, 0f), end = Offset(w - lx, h),
+        ),
+        cornerRadius = CornerRadius(r), style = Stroke(1.dp.toPx()),
+    )
 }
 
 /** Page background: a soft spotlight from the top. */
@@ -97,15 +155,15 @@ fun DrawScope.drawGlow(path: Path, color: Color, core: Float = 5f) {
 
 /** A shiny ball, e.g. parametric band handles. */
 fun DrawScope.drawSphere(center: Offset, r: Float, color: Color) {
-    drawCircle(Color.Black.copy(alpha = 0.45f), r * 1.05f, center + Offset(r * 0.25f, r * 0.45f))
+    drawCircle(Color.Black.copy(alpha = 0.45f), r * 1.05f, center + Offset(r * (0.25f - Light.tilt.value.x * 0.3f), r * 0.45f))
     drawCircle(
         Brush.radialGradient(
             listOf(Color.White, color, color.copy(red = color.red * 0.35f, green = color.green * 0.35f, blue = color.blue * 0.35f)),
-            center = center + Offset(-r * 0.35f, -r * 0.4f), radius = r * 1.6f,
+            center = center + Offset(r * (Light.tilt.value.x * 0.5f - 0.35f), r * (Light.tilt.value.y * 0.4f - 0.4f)), radius = r * 1.6f,
         ),
         r, center,
     )
-    drawCircle(Color.White.copy(alpha = 0.8f), r * 0.22f, center + Offset(-r * 0.35f, -r * 0.4f))
+    drawCircle(Color.White.copy(alpha = 0.8f), r * 0.22f, center + Offset(r * (Light.tilt.value.x * 0.5f - 0.35f), r * (Light.tilt.value.y * 0.4f - 0.4f)))
 }
 
 /** Brushed-metal fader cap with a lit accent line, centred at [c]. */

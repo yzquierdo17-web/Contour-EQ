@@ -38,6 +38,12 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animate
@@ -60,6 +66,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
@@ -185,20 +193,37 @@ fun CurveGraph(
             }
     }
 
-    Canvas(modifier.then(gesture)) {
+    // Waterfall history: newest spectrum frame in front, older ones recede into the screen
+    val history = remember { ArrayDeque<FloatArray>() }
+    var historyTick by remember { mutableIntStateOf(0) }
+    LaunchedEffect(spectrum) {
+        if (spectrum == null) { history.clear() } else {
+            history.addFirst(spectrum.copyOf())
+            while (history.size > WATERFALL_DEPTH) history.removeLast()
+        }
+        historyTick++
+    }
+
+    Canvas(
+        modifier
+            .graphicsLayer {
+                // the display panel leans with the phone, like glass set into the body
+                val t = Light.tilt.value
+                rotationX = 4f + t.y * 5f
+                rotationY = -t.x * 6f
+                cameraDistance = 18f * density
+            }
+            .then(gesture)
+    ) {
+        if (historyTick < 0) return@Canvas // read so new spectrum frames redraw
         val w = size.width; val h = size.height
         fun x(f: Double) = (ln(f / CurveBuilder.MIN_FREQ) / span * w).toFloat()
         fun y(db: Double) = (h / 2 - db.coerceIn(-range, range) / range * (h / 2)).toFloat()
 
         drawScreen()
 
-        // Live spectrum (0..1 per log-spaced bin), as 3D bars
-        if (spectrum != null && spectrum.isNotEmpty()) {
-            val bw = w / (spectrum.size + 1)
-            spectrum.forEachIndexed { i, v ->
-                drawBar3d(i * bw + bw * 0.15f, bw * 0.62f, h - 6f, v.coerceIn(0f, 1f) * h * 0.85f, Violet)
-            }
-        }
+        // Live spectrum as a 3D waterfall: ridges drawn back to front with perspective
+        if (history.isNotEmpty()) drawWaterfall(history)
 
         listOf(-12.0, -6.0, 6.0, 12.0).forEach {
             drawLine(Color.White.copy(alpha = 0.05f), Offset(0f, y(it)), Offset(w, y(it)), 1f)
@@ -219,6 +244,14 @@ fun CurveGraph(
             corrPts.forEachIndexed { i, (f, db) -> if (i == 0) cp.moveTo(x(f), y(db)) else cp.lineTo(x(f), y(db)) }
             drawPath(cp, Color.White.copy(alpha = 0.45f), style = Stroke(2.5f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f))))
         }
+        // extrude the curve: stacked darker copies give it thickness, lit side on top
+        val depthDx = 1.1f - Light.tilt.value.x * 0.8f
+        val depthDy = 1.5f - Light.tilt.value.y * 0.6f
+        for (d in 7 downTo 1) {
+            translate(depthDx * d, depthDy * d) {
+                drawPath(line, Color(0xFF0F3E3A).copy(alpha = 0.9f - d * 0.08f), style = Stroke(5f))
+            }
+        }
         drawGlow(line, Accent)
 
         if (editable) {
@@ -236,6 +269,29 @@ fun CurveGraph(
     }
 }
 
+private const val WATERFALL_DEPTH = 22
+
+private fun DrawScope.drawWaterfall(history: ArrayDeque<FloatArray>) {
+    val w = size.width; val h = size.height
+    for (k in history.indices.reversed()) {
+        val frame = history[k]
+        val depth = k.toFloat() / WATERFALL_DEPTH
+        val scale = 1f - depth * 0.42f            // narrower further back
+        val base = h - 4f - depth * h * 0.46f      // and higher up the screen
+        val amp = h * 0.5f * (1f - depth * 0.45f)
+        val left = w * (1f - scale) / 2
+        val n = frame.size
+        val ridge = Path()
+        ridge.moveTo(left, base)
+        for (i in 0 until n) ridge.lineTo(left + i.toFloat() / (n - 1) * w * scale, base - frame[i].coerceIn(0f, 1f) * amp)
+        ridge.lineTo(left + w * scale, base)
+        ridge.close()
+        val fade = (1f - depth).coerceIn(0f, 1f)
+        drawPath(ridge, Brush.verticalGradient(listOf(Violet.copy(alpha = 0.32f * fade), Color(0xFF0B0D13).copy(alpha = 0.9f * fade)), base - amp, base))
+        drawPath(ridge, Color(0xFFB794F4).copy(alpha = 0.55f * fade * fade), style = Stroke(if (k == 0) 2.5f else 1.4f))
+    }
+}
+
 /** A classic vertical EQ fader. */
 @Composable
 fun VerticalFader(
@@ -246,7 +302,13 @@ fun VerticalFader(
     range: ClosedFloatingPointRange<Double> = -12.0..12.0,
 ) {
     val span = range.endInclusive - range.start
-    val latestOnChange by rememberUpdatedState(onChange)
+    val haptic = LocalHapticFeedback.current
+    val latestValue by rememberUpdatedState(value)
+    val hapticChange by rememberUpdatedState<(Double) -> Unit>({ v ->
+        // a detent at 0 dB you can feel
+        if (v != latestValue && (latestValue * v <= 0.0)) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        onChange(v)
+    })
     var typing by remember { mutableStateOf(false) }
     if (typing) ExactDialog("$label Hz", Exact(value, range.start, range.endInclusive, "dB") { onChange((it * 10).roundToInt() / 10.0) }) { typing = false }
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
@@ -266,11 +328,11 @@ fun VerticalFader(
                         return (Math.round(v * 2) / 2.0).coerceIn(range.start, range.endInclusive)
                     }
                     detectVerticalDragGestures(
-                        onDragStart = { latestOnChange(toValue(it.y)) },
-                    ) { change, _ -> change.consume(); latestOnChange(toValue(change.position.y)) }
+                        onDragStart = { hapticChange(toValue(it.y)) },
+                    ) { change, _ -> change.consume(); hapticChange(toValue(change.position.y)) }
                 }
                 .pointerInput(range) {
-                    detectTapGestures(onDoubleTap = { latestOnChange(0.0) })
+                    detectTapGestures(onDoubleTap = { hapticChange(0.0) })
                 }
         ) {
             Canvas(Modifier.matchParentSize()) {
@@ -434,13 +496,21 @@ private fun PickRow(text: String, selected: Boolean, onClick: () -> Unit) {
     }
 }
 
-/** Hardware-style toggle button: raised when off, pressed in and lit when on. */
+/** Hardware-style toggle button: raised when off, sinks when pressed, pressed in and lit when on. */
 @Composable
 fun DepthChip(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    val p by animateFloatAsState(if (pressed) 1f else 0f, tween(if (pressed) 60 else 160), label = "press")
+    val haptic = LocalHapticFeedback.current
     Box(
         modifier
-            .then(if (selected) Modifier.sunken(14.dp) else Modifier.raised(14.dp, 6.dp))
-            .clickable(onClick = onClick)
+            .graphicsLayer { translationY = 1.5.dp.toPx() * p; scaleX = 1f - 0.03f * p; scaleY = 1f - 0.03f * p }
+            .then(if (selected) Modifier.sunken(14.dp) else Modifier.raised(14.dp, 7.dp, press = p))
+            .clickable(interactionSource = source, indication = null) {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onClick()
+            }
             .padding(horizontal = 14.dp, vertical = 9.dp),
     ) {
         Text(

@@ -23,7 +23,9 @@ private val scheme = darkColorScheme(
     surface = Surface1,
     surfaceVariant = Surface2,
     surfaceContainer = Surface1,
-    surfaceContainerHigh = Surface2,
+    surfaceContainerHigh = Color(0xFF22252F),
+    surfaceContainerHighest = Color(0xFF2A2E3A),
+    outline = Color(0xFF3A3F4C),
     onSurfaceVariant = TextDim,
 )
 
