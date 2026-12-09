@@ -3,7 +3,7 @@ package com.contour.eq.ui
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -19,6 +19,8 @@ import kotlin.math.roundToInt
 fun EffectsScreen(repo: Repository, profile: EqProfile, state: AppState, status: EngineStatus, volume: Double) {
     fun edit(t: (EqProfile) -> EqProfile) = repo.editActive(t)
     fun r1(v: Double) = (v * 10).roundToInt() / 10.0
+    var hearingTest by remember { mutableStateOf(false) }
+    if (hearingTest) HearingTestDialog(repo) { hearingTest = false }
 
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
@@ -46,6 +48,55 @@ fun EffectsScreen(repo: Repository, profile: EqProfile, state: AppState, status:
                     onChange = { v -> edit { it.copy(bassBoostDb = r1(v)) } })
                 LabeledSlider("Treble", profile.trebleDb, fmtDb(profile.trebleDb), -8.0..8.0,
                     onChange = { v -> edit { it.copy(trebleDb = r1(v)) } })
+                LabeledSlider(
+                    "Bass enhancer", profile.bassEnhancer,
+                    if (profile.bassEnhancer < 0.01) "Off" else "${(profile.bassEnhancer * 100).roundToInt()}%",
+                    0.0..1.0,
+                    onChange = { v -> edit { it.copy(bassEnhancer = if (v < 0.03) 0.0 else (v * 100).roundToInt() / 100.0) } },
+                )
+                Text(
+                    "Tight, punchy bass for earbuds and speakers: lifts the punch range, trims rumble they can't play, and compresses it so it stays strong.",
+                    color = TextDim, style = MaterialTheme.typography.bodySmall,
+                )
+            }
+        }
+        item {
+            SectionCard {
+                Title("Volume leveler")
+                SwitchRow(
+                    "Even out loudness", "Tames loud ads, quiet dialogue and sudden explosions",
+                    profile.leveler,
+                ) { on -> edit { it.copy(leveler = on) } }
+                LabeledSlider(
+                    "Strength", profile.levelerStrength, "${(profile.levelerStrength * 100).roundToInt()}%", 0.0..1.0,
+                    onChange = { v -> edit { it.copy(levelerStrength = (v * 100).roundToInt() / 100.0) } },
+                    enabled = profile.leveler,
+                )
+            }
+        }
+        item {
+            SectionCard {
+                Title("Hearing test")
+                val has = profile.hearingLeft.isNotEmpty() || profile.hearingRight.isNotEmpty()
+                Text(
+                    if (has) "Your per-ear correction is saved in this profile."
+                    else "Tune the sound to your own ears, left and right separately. About 2 minutes.",
+                    color = TextDim, style = MaterialTheme.typography.bodySmall,
+                )
+                if (has) {
+                    SwitchRow("Apply my hearing correction", null, profile.hearingEnabled) { on ->
+                        edit { it.copy(hearingEnabled = on) }
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = { hearingTest = true }) { Text(if (has) "Retake test" else "Start test") }
+                    if (has) {
+                        OutlinedButton(onClick = { edit { it.copy(hearingLeft = emptyList(), hearingRight = emptyList()) } }) {
+                            Text("Clear")
+                        }
+                    }
+                }
             }
         }
         item {

@@ -77,4 +77,41 @@ class DspTest {
         val res = CurveBuilder.build(src)
         assertTrue(res.peakDb in 1.5..3.5)
     }
+
+    @Test fun hearingCorrectionIsPerEar() {
+        val p = EqProfile(
+            "h", "h", autoPreamp = false,
+            hearingLeft = listOf(com.contour.eq.data.CurvePoint(1000.0, 4.0)),
+            hearingRight = listOf(com.contour.eq.data.CurvePoint(1000.0, -2.0)),
+        )
+        val res = CurveBuilder.build(p)
+        assertEquals(4f, res.bandGainsL[50], 0.01f)
+        assertEquals(-2f, res.bandGainsR[50], 0.01f)
+        val off = CurveBuilder.build(p.copy(hearingEnabled = false))
+        assertEquals(0f, off.bandGainsL[50], 0.01f)
+    }
+
+    @Test fun bassEnhancerLiftsPunchRange() {
+        val res = CurveBuilder.build(EqProfile("b", "b", bassEnhancer = 1.0, autoPreamp = false))
+        val i110 = CurveBuilder.bandCenters.indexOfFirst { it >= 110 }
+        val i20 = 0
+        assertTrue(res.bandGainsL[i110] > 4f)
+        assertTrue(res.bandGainsL[i20] < res.bandGainsL[i110])
+        assertTrue(CurveBuilder.bassEnhancerBands(0.0).isEmpty())
+    }
+
+    @Test fun parsesAutoEqIndex() {
+        val text = """
+            # Index
+            - [7Hz Salnotes Zero](./oratory1990/in-ear/7Hz%20Salnotes%20Zero) by oratory1990
+            - [1MORE Aero (ANC Off)](./HypetheSonics/GRAS%20RA0045%20in-ear/1MORE%20Aero%20(ANC%20Off)) by HypetheSonics on GRAS RA0045
+        """.trimIndent()
+        val e = com.contour.eq.data.AutoEqCatalog.parseIndex(text)
+        assertEquals(2, e.size)
+        assertEquals("7Hz Salnotes Zero", e[0].name)
+        assertEquals("oratory1990/in-ear/7Hz%20Salnotes%20Zero", e[0].path)
+        assertEquals(null, e[0].rig)
+        assertEquals("GRAS RA0045", e[1].rig)
+        assertTrue(e[1].path.endsWith("(ANC%20Off)"))
+    }
 }

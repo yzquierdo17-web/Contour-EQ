@@ -1,6 +1,17 @@
 package com.contour.eq.ui
 
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.filled.Apps
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material.icons.Icons
@@ -28,9 +39,19 @@ import kotlin.math.roundToInt
 private val GRAPHIC_LABELS = listOf("31", "62", "125", "250", "500", "1k", "2k", "4k", "8k", "16k")
 
 @Composable
-fun EqScreen(repo: Repository, profile: EqProfile, device: OutputDevice, volume: Double, profiles: List<EqProfile>) {
+fun EqScreen(
+    repo: Repository, profile: EqProfile, device: OutputDevice, volume: Double, profiles: List<EqProfile>,
+    appLabel: String?, appPkg: String?,
+) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var picking by remember { mutableStateOf(false) }
+    var showSpectrum by rememberSaveable { mutableStateOf(false) }
+    val context = LocalContext.current
+    val micLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        showSpectrum = granted
+    }
+    val spectrum by rememberSpectrum(showSpectrum)
+    val bypassed by repo.bypass.collectAsStateWithLifecycle()
 
     LazyColumn(
         contentPadding = PaddingValues(16.dp),
@@ -39,16 +60,65 @@ fun EqScreen(repo: Repository, profile: EqProfile, device: OutputDevice, volume:
         item {
             SectionCard {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(kindIcon(device.kind), null, tint = Accent)
+                    Icon(if (appLabel != null) Icons.Filled.Apps else kindIcon(device.kind), null, tint = Accent)
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(device.name, fontWeight = FontWeight.SemiBold)
-                        Text(profile.name, color = TextDim, style = MaterialTheme.typography.bodySmall)
+                        Text(appLabel ?: device.name, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            profile.name + if (appLabel != null) " · app profile on ${device.name}" else "",
+                            color = TextDim, style = MaterialTheme.typography.bodySmall,
+                        )
                     }
                     TextButton(onClick = { picking = true }) { Text("Change") }
                 }
                 Spacer(Modifier.height(12.dp))
-                CurveGraph(profile, volume)
+                CurveGraph(
+                    profile, volume,
+                    spectrum = spectrum,
+                    editable = tab == 1,
+                    onBandDrag = { i, f, g ->
+                        repo.editActive { p ->
+                            p.copy(paramBands = p.paramBands.mapIndexed { j, b ->
+                                if (j == i) b.copy(freq = f, gainDb = if (b.type.usesGain) g else b.gainDb) else b
+                            })
+                        }
+                    },
+                    onAddBand = { f, g -> repo.editActive { it.copy(paramBands = it.paramBands + ParamBand(FilterType.PEAK, f, g, 1.0)) } },
+                )
+                if (tab == 1) {
+                    Text("Drag the dots · double-tap the graph to add a band", color = TextDim, style = MaterialTheme.typography.bodySmall)
+                }
+                Spacer(Modifier.height(10.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (bypassed) Warn.copy(alpha = 0.25f) else Surface2,
+                        modifier = Modifier.pointerInput(Unit) {
+                            detectTapGestures(onPress = {
+                                repo.setBypass(true)
+                                tryAwaitRelease()
+                                repo.setBypass(false)
+                            })
+                        },
+                    ) {
+                        Text(
+                            if (bypassed) "Hearing original" else "Hold to compare",
+                            Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+                            color = if (bypassed) Warn else MaterialTheme.colorScheme.onSurface,
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
+                    Spacer(Modifier.weight(1f))
+                    FilterChip(
+                        selected = showSpectrum,
+                        onClick = {
+                            if (showSpectrum) showSpectrum = false
+                            else if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) showSpectrum = true
+                            else micLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                        },
+                        label = { Text("Spectrum") },
+                    )
+                }
                 val built = CurveBuilder.build(profile, volume)
                 Spacer(Modifier.height(6.dp))
                 Text(
@@ -76,10 +146,15 @@ fun EqScreen(repo: Repository, profile: EqProfile, device: OutputDevice, volume:
 
     if (picking) {
         ProfilePickerDialog(
-            title = "Profile for ${device.name}",
+            title = "Profile for ${appLabel ?: device.name}",
             profiles = profiles,
             selectedId = profile.id,
-            onPick = { id -> if (id != null) repo.assignDevice(device.key, id); picking = false },
+            onPick = { id ->
+                if (id != null) {
+                    if (appPkg != null) repo.assignApp(appPkg, id) else repo.assignDevice(device.key, id)
+                }
+                picking = false
+            },
             onDismiss = { picking = false },
         )
     }

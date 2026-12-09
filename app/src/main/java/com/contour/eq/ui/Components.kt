@@ -3,6 +3,7 @@ package com.contour.eq.ui
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -37,13 +38,15 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -57,7 +60,10 @@ import com.contour.eq.data.EqProfile
 import com.contour.eq.data.OutputKind
 import com.contour.eq.dsp.CurveBuilder
 import java.util.Locale
+import kotlin.math.exp
+import kotlin.math.hypot
 import kotlin.math.ln
+import kotlin.math.roundToInt
 
 fun kindIcon(kind: OutputKind): ImageVector = when (kind) {
     OutputKind.BLUETOOTH -> Icons.Filled.Bluetooth
@@ -80,17 +86,87 @@ fun SectionCard(modifier: Modifier = Modifier, content: @Composable () -> Unit) 
     ) { Column(Modifier.padding(16.dp)) { content() } }
 }
 
-/** Frequency-response graph of what you actually hear (curve + preamp). */
+/**
+ * Frequency-response graph of the EQ shape. Optionally draws a live spectrum behind it
+ * and draggable handles for parametric bands (drag = move freq/gain, double-tap = add band).
+ */
 @Composable
-fun CurveGraph(profile: EqProfile, volume: Double, modifier: Modifier = Modifier) {
-    val pts = CurveBuilder.displayCurve(profile, 160, volume)
+fun CurveGraph(
+    profile: EqProfile,
+    volume: Double,
+    modifier: Modifier = Modifier,
+    spectrum: FloatArray? = null,
+    editable: Boolean = false,
+    onBandDrag: (index: Int, freq: Double, gainDb: Double) -> Unit = { _, _, _ -> },
+    onAddBand: (freq: Double, gainDb: Double) -> Unit = { _, _ -> },
+) {
+    val pts = CurveBuilder.displayCurve(profile, 160, volume, withPreamp = false)
     val range = 15.0
-    Canvas(modifier.fillMaxWidth().height(170.dp)) {
+    val span = ln(CurveBuilder.MAX_FREQ / CurveBuilder.MIN_FREQ)
+    val bands = profile.paramBands
+    val latestDrag by rememberUpdatedState(onBandDrag)
+    val latestAdd by rememberUpdatedState(onAddBand)
+    val latestBands by rememberUpdatedState(bands)
+    var dragging by remember { mutableIntStateOf(-1) }
+
+    fun freqAt(x: Float, w: Float) = (CurveBuilder.MIN_FREQ * exp(x / w * span)).coerceIn(20.0, 20000.0)
+    fun gainAt(y: Float, h: Float) = ((h / 2 - y) / (h / 2) * range).coerceIn(-range, range)
+
+    var gesture = Modifier.fillMaxWidth().height(if (editable) 210.dp else 170.dp)
+    if (editable) {
+        gesture = gesture
+            .pointerInput(Unit) {
+                detectDragGestures(
+                    onDragStart = { pos ->
+                        val w = size.width.toFloat(); val h = size.height.toFloat()
+                        dragging = latestBands.indices.minByOrNull { i ->
+                            val b = latestBands[i]
+                            val bx = (ln(b.freq / CurveBuilder.MIN_FREQ) / span * w).toFloat()
+                            val by = (h / 2 - b.gainDb.coerceIn(-range, range) / range * (h / 2)).toFloat()
+                            (bx - pos.x) * (bx - pos.x) + (by - pos.y) * (by - pos.y)
+                        }?.takeIf { i ->
+                            val b = latestBands[i]
+                            val bx = (ln(b.freq / CurveBuilder.MIN_FREQ) / span * w).toFloat()
+                            val by = (h / 2 - b.gainDb.coerceIn(-range, range) / range * (h / 2)).toFloat()
+                            hypot(bx - pos.x, by - pos.y) < 70f
+                        } ?: -1
+                    },
+                    onDragEnd = { dragging = -1 },
+                    onDragCancel = { dragging = -1 },
+                ) { change, _ ->
+                    if (dragging >= 0) {
+                        change.consume()
+                        val w = size.width.toFloat(); val h = size.height.toFloat()
+                        val f = freqAt(change.position.x, w)
+                        val g = (gainAt(change.position.y, h) * 10).roundToInt() / 10.0
+                        latestDrag(dragging, if (f < 100) (f * 10).roundToInt() / 10.0 else f.roundToInt().toDouble(), g)
+                    }
+                }
+            }
+            .pointerInput(Unit) {
+                detectTapGestures(onDoubleTap = { pos ->
+                    val w = size.width.toFloat(); val h = size.height.toFloat()
+                    latestAdd(freqAt(pos.x, w).roundToInt().toDouble(), (gainAt(pos.y, h) * 10).roundToInt() / 10.0)
+                })
+            }
+    }
+
+    Canvas(modifier.then(gesture)) {
         val w = size.width; val h = size.height
-        fun x(f: Double) = (ln(f / CurveBuilder.MIN_FREQ) / ln(CurveBuilder.MAX_FREQ / CurveBuilder.MIN_FREQ) * w).toFloat()
+        fun x(f: Double) = (ln(f / CurveBuilder.MIN_FREQ) / span * w).toFloat()
         fun y(db: Double) = (h / 2 - db.coerceIn(-range, range) / range * (h / 2)).toFloat()
 
         drawRoundRect(Surface2, cornerRadius = CornerRadius(24f, 24f))
+
+        // Live spectrum (0..1 per log-spaced bin)
+        if (spectrum != null && spectrum.isNotEmpty()) {
+            val bw = w / spectrum.size
+            spectrum.forEachIndexed { i, v ->
+                val bh = v.coerceIn(0f, 1f) * h * 0.9f
+                drawRect(Color(0xFF9F7AEA).copy(alpha = 0.22f), Offset(i * bw + 1f, h - bh), Size(bw - 2f, bh))
+            }
+        }
+
         listOf(-12.0, -6.0, 6.0, 12.0).forEach {
             drawLine(Color.White.copy(alpha = 0.05f), Offset(0f, y(it)), Offset(w, y(it)), 1f)
         }
@@ -104,8 +180,17 @@ fun CurveGraph(profile: EqProfile, volume: Double, modifier: Modifier = Modifier
         val fill = Path().apply {
             addPath(line); lineTo(w, y(0.0)); lineTo(0f, y(0.0)); close()
         }
-        drawPath(fill, Brush.verticalGradient(listOf(Accent.copy(alpha = 0.28f), Accent.copy(alpha = 0.02f))))
+        drawPath(fill, Accent.copy(alpha = 0.16f))
         drawPath(line, Accent, style = Stroke(width = 5f))
+
+        if (editable) {
+            bands.forEachIndexed { i, b ->
+                val c = Offset(x(b.freq), y(if (b.type.usesGain) b.gainDb else 0.0))
+                val active = i == dragging
+                drawCircle(if (b.enabled) Color.White else TextDim, radius = if (active) 22f else 16f, center = c)
+                drawCircle(if (b.enabled) Accent else Surface2, radius = if (active) 15f else 10f, center = c)
+            }
+        }
     }
     Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
         listOf("20", "100", "1k", "10k", "20k").forEach {

@@ -4,7 +4,15 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import com.contour.eq.audio.ForegroundAppTracker
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -20,11 +28,19 @@ private sealed interface PickTarget {
     data class Device(val device: OutputDevice) : PickTarget
     data class Kind(val kind: OutputKind) : PickTarget
     data object Default : PickTarget
+    data class App(val pkg: String, val label: String) : PickTarget
 }
 
 @Composable
 fun DevicesScreen(repo: Repository, state: AppState, current: OutputDevice) {
     var target by remember { mutableStateOf<PickTarget?>(null) }
+    var pickingApp by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    var usageGranted by remember { mutableStateOf(ForegroundAppTracker.hasPermission(context)) }
+    LifecycleResumeEffect(Unit) {
+        usageGranted = ForegroundAppTracker.hasPermission(context)
+        onPauseOrDispose { }
+    }
     val profiles = repo.allProfiles(state)
     fun nameOf(id: String?) = id?.let { repo.profile(it, state).name }
 
@@ -78,6 +94,45 @@ fun DevicesScreen(repo: Repository, state: AppState, current: OutputDevice) {
         }
         item {
             SectionCard {
+                Text("Per-app profiles", fontWeight = FontWeight.SemiBold)
+                Text(
+                    "Give a game or app its own sound. It takes over while that app is open, on any output.",
+                    color = TextDim, style = MaterialTheme.typography.bodySmall,
+                )
+                SwitchRow("Use per-app profiles", null, state.perAppEnabled) { repo.setPerApp(it) }
+                if (state.perAppEnabled && !usageGranted) {
+                    Text(
+                        "Android needs Usage access to tell which app is open. Find Contour EQ in the list and turn it on.",
+                        color = Warn, style = MaterialTheme.typography.bodySmall,
+                    )
+                    TextButton(onClick = { context.startActivity(ForegroundAppTracker.permissionIntent()) }) {
+                        Text("Open Usage access settings")
+                    }
+                }
+                state.appProfiles.forEach { (pkg, pid) ->
+                    val label = remember(pkg) { ForegroundAppTracker.labelOf(context, pkg) }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Row(
+                            Modifier.weight(1f).clickable { target = PickTarget.App(pkg, label) }.padding(vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(Icons.Filled.Apps, null, tint = Accent)
+                            Spacer(Modifier.width(12.dp))
+                            Column {
+                                Text(label)
+                                Text(nameOf(pid) ?: "", color = TextDim, style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                        IconButton(onClick = { repo.assignApp(pkg, null) }) { Icon(Icons.Filled.Close, "Remove", tint = TextDim) }
+                    }
+                }
+                OutlinedButton(onClick = { pickingApp = true }, Modifier.fillMaxWidth()) {
+                    Icon(Icons.Filled.Add, null); Spacer(Modifier.width(6.dp)); Text("Add app")
+                }
+            }
+        }
+        item {
+            SectionCard {
                 Text("Fallback", fontWeight = FontWeight.SemiBold)
                 AssignRow(OutputKind.OTHER, "Default profile", nameOf(state.defaultProfileId) ?: "Flat") {
                     target = PickTarget.Default
@@ -104,8 +159,55 @@ fun DevicesScreen(repo: Repository, state: AppState, current: OutputDevice) {
             onPick = { id -> if (id != null) repo.setDefault(id); target = null },
             onDismiss = { target = null },
         )
+        is PickTarget.App -> ProfilePickerDialog(
+            "Profile for ${t.label}", profiles, state.appProfiles[t.pkg],
+            allowNone = "No app profile",
+            onPick = { repo.assignApp(t.pkg, it); target = null },
+            onDismiss = { target = null },
+        )
         null -> Unit
     }
+
+    if (pickingApp) {
+        AppPickerDialog(
+            onPick = { pkg, label -> pickingApp = false; target = PickTarget.App(pkg, label) },
+            onDismiss = { pickingApp = false },
+        )
+    }
+}
+
+@Composable
+private fun AppPickerDialog(onPick: (String, String) -> Unit, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    var query by remember { mutableStateOf("") }
+    val apps by produceState<List<Pair<String, String>>?>(null) {
+        value = withContext(Dispatchers.IO) { ForegroundAppTracker.launchableApps(context) }
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
+        title = { Text("Choose an app") },
+        text = {
+            Column {
+                OutlinedTextField(query, { query = it }, singleLine = true, placeholder = { Text("Search apps") })
+                Spacer(Modifier.height(8.dp))
+                val list = apps
+                if (list == null) {
+                    CircularProgressIndicator(Modifier.padding(16.dp))
+                } else {
+                    val shown = list.filter { query.isBlank() || it.second.contains(query, true) || it.first.contains(query, true) }
+                    LazyColumn(Modifier.heightIn(max = 380.dp)) {
+                        items(shown, key = { it.first }) { (pkg, label) ->
+                            Column(Modifier.fillMaxWidth().clickable { onPick(pkg, label) }.padding(vertical = 10.dp)) {
+                                Text(label)
+                                Text(pkg, color = TextDim, style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                    }
+                }
+            }
+        },
+    )
 }
 
 @Composable

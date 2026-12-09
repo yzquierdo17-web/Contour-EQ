@@ -25,6 +25,8 @@ import androidx.core.content.IntentCompat
 import androidx.core.content.ContextCompat
 import com.contour.eq.R
 import com.contour.eq.audio.EffectEngine
+import com.contour.eq.audio.ForegroundAppTracker
+import com.contour.eq.data.EqProfile
 import com.contour.eq.audio.OutputDeviceMonitor
 import com.contour.eq.data.Repository
 import com.contour.eq.ui.MainActivity
@@ -50,6 +52,7 @@ class EqService : Service() {
     private lateinit var engine: EffectEngine
     private lateinit var monitor: OutputDeviceMonitor
     private lateinit var audioManager: AudioManager
+    private lateinit var appTracker: ForegroundAppTracker
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val handler = Handler(Looper.getMainLooper())
 
@@ -96,17 +99,36 @@ class EqService : Service() {
             }
         }
 
-        // Re-apply on profile edit, route change or volume change
+        // Per-app profiles: only poll usage stats while the feature is on
+        appTracker = ForegroundAppTracker(
+            this,
+            isMapped = { pkg -> repo.state.value.appProfiles.containsKey(pkg) },
+            onChange = { repo.onForegroundApp(it) },
+        )
         scope.launch {
-            combine(repo.state, repo.currentDevice, repo.volume) { s, device, vol ->
-                Triple(repo.activeProfile(s, device), vol, s.enabled) to device
-            }.distinctUntilChanged().collectLatest { (t, device) ->
-                val (profile, vol, enabled) = t
-                engine.apply(profile, vol, enabled)
-                updateNotification(if (enabled) "${device.name} · ${profile.name}" else "Paused")
+            repo.state.map { it.perAppEnabled && it.appProfiles.isNotEmpty() }.distinctUntilChanged().collectLatest { on ->
+                if (on) appTracker.start() else appTracker.stop()
+            }
+        }
+
+        // Re-apply on profile edit, route/app/volume change, or A/B bypass
+        scope.launch {
+            combine(repo.state, repo.currentDevice, repo.volume, repo.foregroundApp, repo.bypass) { s, device, vol, app, bypass ->
+                Applied(repo.activeProfile(s, device, app), vol, s.enabled && !bypass, s.enabled, device.name, app)
+            }.distinctUntilChanged().collectLatest { a ->
+                engine.apply(a.profile, a.volume, a.processing)
+                val where = a.app?.let { ForegroundAppTracker.labelOf(this@EqService, it) } ?: a.deviceName
+                updateNotification(if (a.enabled) "$where · ${a.profile.name}" else "Paused")
+                ContourWidget.updateAll(this@EqService)
+                ContourTile.refresh(this@EqService)
             }
         }
     }
+
+    private data class Applied(
+        val profile: EqProfile, val volume: Double, val processing: Boolean,
+        val enabled: Boolean, val deviceName: String, val app: String?,
+    )
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
@@ -183,6 +205,7 @@ class EqService : Service() {
         try { unregisterReceiver(sessionReceiver) } catch (_: Exception) {}
         contentResolver.unregisterContentObserver(volumeObserver)
         monitor.stop()
+        if (::appTracker.isInitialized) appTracker.stop()
         engine.releaseAll()
         repo.updateStatus { it.copy(running = false) }
         super.onDestroy()

@@ -23,6 +23,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.ui.platform.LocalContext
+import com.contour.eq.audio.ForegroundAppTracker
 import com.contour.eq.data.Repository
 import com.contour.eq.service.EqService
 
@@ -88,9 +90,13 @@ fun MainScreen(repo: Repository) {
     val device by repo.currentDevice.collectAsStateWithLifecycle()
     val status by repo.status.collectAsStateWithLifecycle()
     val volume by repo.volume.collectAsStateWithLifecycle()
+    val fgApp by repo.foregroundApp.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val overridePkg = repo.overridingApp(state, fgApp)
+    val overrideLabel = overridePkg?.let { remember(it) { ForegroundAppTracker.labelOf(context, it) } }
     var tab by rememberSaveable { mutableIntStateOf(0) }
 
-    val profile = repo.activeProfile(state, device)
+    val profile = repo.activeProfile(state, device, fgApp)
     val profiles = repo.allProfiles(state)
 
     Scaffold(
@@ -129,7 +135,7 @@ fun MainScreen(repo: Repository) {
                 )
             }
             when (tab) {
-                0 -> EqScreen(repo, profile, device, volume, profiles)
+                0 -> EqScreen(repo, profile, device, volume, profiles, overrideLabel, overridePkg)
                 1 -> EffectsScreen(repo, profile, state, status, volume)
                 2 -> DevicesScreen(repo, state, device)
                 else -> ProfilesScreen(repo, state, profile, device)

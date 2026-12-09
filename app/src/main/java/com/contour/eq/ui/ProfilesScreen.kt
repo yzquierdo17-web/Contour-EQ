@@ -27,7 +27,9 @@ import com.contour.eq.data.AppState
 import com.contour.eq.data.EqProfile
 import com.contour.eq.data.OutputDevice
 import com.contour.eq.data.Repository
+import com.contour.eq.data.AutoEqCatalog
 import com.contour.eq.dsp.AutoEqParser
+import kotlinx.coroutines.launch
 
 @Composable
 fun ProfilesScreen(repo: Repository, state: AppState, active: EqProfile, device: OutputDevice) {
@@ -35,6 +37,21 @@ fun ProfilesScreen(repo: Repository, state: AppState, active: EqProfile, device:
     var importText by remember { mutableStateOf<String?>(null) }
     var importName by remember { mutableStateOf("") }
     var renaming by remember { mutableStateOf<EqProfile?>(null) }
+    var searching by remember { mutableStateOf(false) }
+    var backupMsg by remember { mutableStateOf<String?>(null) }
+
+    val backupLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) backupMsg = try {
+            context.contentResolver.openOutputStream(uri)?.use { it.write(repo.exportJson().toByteArray()) }
+            "Backup saved"
+        } catch (e: Exception) { "Couldn't save the backup" }
+    }
+    val restoreLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) backupMsg = try {
+            repo.importJson(readText(context, uri))
+            "Restored all profiles and settings"
+        } catch (e: Exception) { "That file isn't a Contour EQ backup" }
+    }
 
     val fileLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
         if (uri != null) {
@@ -53,6 +70,10 @@ fun ProfilesScreen(repo: Repository, state: AppState, active: EqProfile, device:
                     color = TextDim, style = MaterialTheme.typography.bodySmall,
                 )
                 Spacer(Modifier.height(10.dp))
+                Button(onClick = { searching = true }, Modifier.fillMaxWidth()) {
+                    Icon(Icons.Filled.Search, null); Spacer(Modifier.width(6.dp)); Text("Search 8,800+ headphones")
+                }
+                Spacer(Modifier.height(6.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = { importText = ""; importName = "" }, Modifier.weight(1f)) {
                         Icon(Icons.Filled.ContentPaste, null); Spacer(Modifier.width(4.dp)); Text("Paste")
@@ -61,9 +82,21 @@ fun ProfilesScreen(repo: Repository, state: AppState, active: EqProfile, device:
                         Icon(Icons.Filled.FileOpen, null); Spacer(Modifier.width(4.dp)); Text("File")
                     }
                 }
-                TextButton(onClick = {
-                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://autoeq.app")))
-                }) { Icon(Icons.Filled.Search, null); Spacer(Modifier.width(4.dp)); Text("Find my headphones on autoeq.app") }
+            }
+        }
+        item {
+            SectionCard {
+                Text("Backup", fontWeight = FontWeight.SemiBold)
+                Text(
+                    "Save every profile, device and app assignment to a file, or restore one (replaces what's here).",
+                    color = TextDim, style = MaterialTheme.typography.bodySmall,
+                )
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { backupLauncher.launch("contour-eq-backup.json") }, Modifier.weight(1f)) { Text("Back up") }
+                    OutlinedButton(onClick = { restoreLauncher.launch(arrayOf("application/json", "text/*", "*/*")) }, Modifier.weight(1f)) { Text("Restore") }
+                }
+                backupMsg?.let { Text(it, color = Accent, style = MaterialTheme.typography.bodySmall) }
             }
         }
         item {
@@ -104,6 +137,13 @@ fun ProfilesScreen(repo: Repository, state: AppState, active: EqProfile, device:
                 }
             },
             onDismiss = { importText = null },
+        )
+    }
+
+    if (searching) {
+        AutoEqSearchDialog(
+            onPicked = { profile -> repo.addProfile(profile, assignToCurrent = true); searching = false },
+            onDismiss = { searching = false },
         )
     }
 
@@ -150,6 +190,65 @@ private fun ProfileRow(
             }
         }
     }
+}
+
+@Composable
+private fun AutoEqSearchDialog(onPicked: (EqProfile) -> Unit, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val catalog = remember { AutoEqCatalog(context) }
+    val scope = rememberCoroutineScope()
+    var all by remember { mutableStateOf<List<AutoEqCatalog.Entry>?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var query by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(Unit) {
+        try { all = catalog.load() } catch (e: Exception) { error = "Couldn't download the AutoEQ list. Check your connection." }
+    }
+    val results = remember(all, query) { all?.let { catalog.search(it, query) } ?: emptyList() }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
+        title = { Text("AutoEQ search") },
+        text = {
+            Column {
+                OutlinedTextField(
+                    query, { query = it }, singleLine = true,
+                    placeholder = { Text("Salnotes Zero, AirPods Pro, HD 650…") },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(8.dp))
+                when {
+                    error != null -> Text(error!!, color = MaterialTheme.colorScheme.error)
+                    all == null -> Row(verticalAlignment = Alignment.CenterVertically) {
+                        CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                        Spacer(Modifier.width(8.dp)); Text("Loading database…", color = TextDim)
+                    }
+                    busy != null -> Text("Downloading $busy…", color = TextDim)
+                    query.isBlank() -> Text("${all!!.size} measurements available. Type your model.", color = TextDim)
+                    results.isEmpty() -> Text("No matches. Try fewer words.", color = TextDim)
+                    else -> LazyColumn(Modifier.heightIn(max = 380.dp)) {
+                        items(results, key = { it.path }) { e ->
+                            Column(
+                                Modifier.fillMaxWidth().clickable {
+                                    busy = e.name
+                                    scope.launch {
+                                        try { onPicked(catalog.fetchProfile(e)) }
+                                        catch (ex: Exception) { error = "Couldn't download ${e.name}. Try another measurement." }
+                                        finally { busy = null }
+                                    }
+                                }.padding(vertical = 10.dp)
+                            ) {
+                                Text(e.name)
+                                Text(e.label, color = TextDim, style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                    }
+                }
+            }
+        },
+    )
 }
 
 /** onImport returns an error message, or null on success. */

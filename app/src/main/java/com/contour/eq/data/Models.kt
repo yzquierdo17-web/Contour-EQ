@@ -49,6 +49,16 @@ data class EqProfile(
     val balance: Double = 0.0,
     /** 0..1000, Android Virtualizer strength. 0 = off. */
     val virtualizerStrength: Int = 0,
+    /** 0..1: punchy, compressed low end that small drivers can reproduce. 0 = off. */
+    val bassEnhancer: Double = 0.0,
+    /** Evens out loud and quiet audio (ads, podcasts, explosions). */
+    val leveler: Boolean = false,
+    /** 0..1 */
+    val levelerStrength: Double = 0.5,
+    /** Per-ear correction from the hearing test, added on top of everything else. */
+    val hearingLeft: List<CurvePoint> = emptyList(),
+    val hearingRight: List<CurvePoint> = emptyList(),
+    val hearingEnabled: Boolean = true,
     /** Set on built-in presets; editing one makes a user copy. */
     val builtIn: Boolean = false,
 ) {
@@ -90,4 +100,7 @@ data class AppState(
     val knownDevices: List<OutputDevice> = emptyList(),
     /** Also attach to the global mix (session 0). Works on many but not all phones. */
     val globalMode: Boolean = true,
+    /** App package -> profile id. Wins over device assignments while that app is open. */
+    val appProfiles: Map<String, String> = emptyMap(),
+    val perAppEnabled: Boolean = false,
 )

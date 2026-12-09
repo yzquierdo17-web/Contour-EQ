@@ -32,40 +32,59 @@ object CurveBuilder {
     }
 
     data class Result(
-        /** Gain in dB for each processing band. */
-        val bandGainsDb: FloatArray,
+        /** Gain in dB for each processing band, left channel. */
+        val bandGainsL: FloatArray,
+        /** Gain in dB for each processing band, right channel. */
+        val bandGainsR: FloatArray,
         /** Final input gain (manual preamp + auto headroom), in dB. */
         val preampDb: Float,
         /** Highest boost in the curve before preamp. */
         val peakDb: Double,
-    )
+    ) {
+        /** Average of both channels, handy for display and tests. */
+        val bandGainsDb: FloatArray get() = FloatArray(bandGainsL.size) { (bandGainsL[it] + bandGainsR[it]) / 2f }
+    }
 
     /**
      * @param volumeFraction current media volume 0..1, only used for loudness compensation.
      */
     fun build(profile: EqProfile, volumeFraction: Double = 1.0): Result {
         val filters = filtersFor(profile, volumeFraction)
-        val gains = FloatArray(BAND_COUNT)
+        val hearing = profile.hearingEnabled
+        val gl = FloatArray(BAND_COUNT)
+        val gr = FloatArray(BAND_COUNT)
         var peak = Double.NEGATIVE_INFINITY
         for (i in 0 until BAND_COUNT) {
-            val g = responseAt(bandCenters[i], filters, profile.customCurve).coerceIn(-MAX_ABS_DB, MAX_ABS_DB)
-            gains[i] = g.toFloat()
-            peak = max(peak, g)
+            val f = bandCenters[i]
+            val base = responseAt(f, filters, profile.customCurve)
+            val l = (base + if (hearing) curveOrZero(profile.hearingLeft, f) else 0.0).coerceIn(-MAX_ABS_DB, MAX_ABS_DB)
+            val r = (base + if (hearing) curveOrZero(profile.hearingRight, f) else 0.0).coerceIn(-MAX_ABS_DB, MAX_ABS_DB)
+            gl[i] = l.toFloat(); gr[i] = r.toFloat()
+            peak = max(peak, max(l, r))
         }
         val auto = if (profile.autoPreamp) -max(0.0, peak) else 0.0
         val preamp = (profile.preampDb + auto).coerceIn(-30.0, 12.0)
-        return Result(gains, preamp.toFloat(), peak)
+        return Result(gl, gr, preamp.toFloat(), peak)
     }
 
     /** Response for drawing the curve on screen (includes preamp so it matches what you hear). */
-    fun displayCurve(profile: EqProfile, points: Int = 160, volumeFraction: Double = 1.0): List<Pair<Double, Double>> {
+    fun displayCurve(
+        profile: EqProfile, points: Int = 160, volumeFraction: Double = 1.0, withPreamp: Boolean = true,
+    ): List<Pair<Double, Double>> {
         val filters = filtersFor(profile, volumeFraction)
         val freqs = logSpace(MIN_FREQ, MAX_FREQ, points)
-        val raw = freqs.map { it to responseAt(it, filters, profile.customCurve).coerceIn(-MAX_ABS_DB, MAX_ABS_DB) }
-        val peak = raw.maxOf { it.second }
+        val raw = freqs.map { f ->
+            var db = responseAt(f, filters, profile.customCurve)
+            if (profile.hearingEnabled) db += (curveOrZero(profile.hearingLeft, f) + curveOrZero(profile.hearingRight, f)) / 2
+            f to db.coerceIn(-MAX_ABS_DB, MAX_ABS_DB)
+        }
+        if (!withPreamp) return raw
+        val peak = build(profile, volumeFraction).peakDb
         val shift = profile.preampDb + if (profile.autoPreamp) -max(0.0, peak) else 0.0
         return raw.map { it.first to it.second + shift }
     }
+
+    private fun curveOrZero(curve: List<CurvePoint>, f: Double) = if (curve.isEmpty()) 0.0 else interpolateCurve(curve, f)
 
     /** All filters the profile implies, compiled to biquads. */
     fun filtersFor(profile: EqProfile, volumeFraction: Double): List<Biquad> {
@@ -78,6 +97,7 @@ object CurveBuilder {
         if (profile.bassBoostDb != 0.0) bands += ParamBand(FilterType.LOW_SHELF, 105.0, profile.bassBoostDb, 0.7)
         if (profile.trebleDb != 0.0) bands += ParamBand(FilterType.HIGH_SHELF, 8000.0, profile.trebleDb, 0.7)
         if (profile.loudness) bands += loudnessBands(volumeFraction, profile.loudnessStrength)
+        bands += bassEnhancerBands(profile.bassEnhancer)
         return bands.map { Biquad.from(it) }
     }
 
@@ -94,6 +114,21 @@ object CurveBuilder {
         return listOf(
             ParamBand(FilterType.LOW_SHELF, 90.0, low, 0.7),
             ParamBand(FilterType.HIGH_SHELF, 11000.0, high, 0.7),
+        )
+    }
+
+    /**
+     * Bass enhancer tone shaping: lift the 80–150 Hz punch region that earbuds and phone
+     * speakers can actually play, and trim sub-bass they can't, which frees headroom.
+     * (The engine adds low-band compression on top for sustained punch.)
+     */
+    fun bassEnhancerBands(amount: Double): List<ParamBand> {
+        val a = amount.coerceIn(0.0, 1.0)
+        if (a < 0.01) return emptyList()
+        return listOf(
+            ParamBand(FilterType.HIGH_PASS, 22.0 + 10.0 * a, 0.0, 0.6),
+            ParamBand(FilterType.PEAK, 110.0, 6.0 * a, 0.9),
+            ParamBand(FilterType.PEAK, 220.0, -1.5 * a, 1.2),
         )
     }
 

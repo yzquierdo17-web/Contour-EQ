@@ -89,11 +89,13 @@ class EffectEngine(private val repo: Repository) {
             DynamicsProcessing.VARIANT_FAVOR_FREQUENCY_RESOLUTION,
             CHANNELS,
             false, 0, // pre-EQ unused
-            false, 0, // multi-band compressor unused
+            true, MBC_BANDS, // compressor: volume leveler + bass enhancer
             true, n,  // post-EQ: our curve
             true,     // limiter
         ).setPreferredFrameDuration(10f).build()
 
+        config.setMbcBandAllChannelsTo(0, mbcBand(false, MBC_SPLIT_HZ, 1f, 0f))
+        config.setMbcBandAllChannelsTo(1, mbcBand(false, 20000f, 1f, 0f))
         for (i in 0 until n) {
             config.setPostEqBandAllChannelsTo(i, DynamicsProcessing.EqBand(true, CurveBuilder.bandCutoffs[i], 0f))
         }
@@ -148,14 +150,14 @@ class EffectEngine(private val repo: Repository) {
             dp.setInputGainbyChannel(0, curve.preampDb + leftTrim)
             dp.setInputGainbyChannel(1, curve.preampDb + rightTrim)
 
-            // 2) The EQ curve
-            val eq = DynamicsProcessing.Eq(true, true, CurveBuilder.BAND_COUNT)
-            for (i in 0 until CurveBuilder.BAND_COUNT) {
-                eq.setBand(i, DynamicsProcessing.EqBand(true, CurveBuilder.bandCutoffs[i], curve.bandGainsDb[i]))
-            }
-            dp.setPostEqAllChannelsTo(eq)
+            // 2) Compressor: leveler (both bands) and bass enhancer (low band)
+            dp.setMbcAllChannelsTo(buildMbc(profile))
 
-            // 3) Brick-wall-ish limiter so boosts never clip
+            // 3) The EQ curve, per ear so hearing-test corrections can differ L/R
+            dp.setPostEqByChannelIndex(0, buildEq(curve.bandGainsL))
+            dp.setPostEqByChannelIndex(1, buildEq(curve.bandGainsR))
+
+            // 4) Brick-wall-ish limiter so boosts never clip
             dp.setLimiterAllChannelsTo(
                 DynamicsProcessing.Limiter(
                     true, profile.limiterEnabled, 0,
@@ -168,7 +170,7 @@ class EffectEngine(private val repo: Repository) {
             )
             dp.setEnabled(true)
 
-            // 4) Virtualizer / spatial
+            // 5) Virtualizer / spatial
             chain.virtualizer?.let { v ->
                 val strength = profile.virtualizerStrength.coerceIn(0, 1000)
                 if (strength > 0 && v.strengthSupported) {
@@ -182,6 +184,41 @@ class EffectEngine(private val repo: Repository) {
             Log.w(TAG, "apply to session ${chain.session} failed", e)
         }
     }
+
+    private fun buildEq(gains: FloatArray): DynamicsProcessing.Eq {
+        val eq = DynamicsProcessing.Eq(true, true, CurveBuilder.BAND_COUNT)
+        for (i in 0 until CurveBuilder.BAND_COUNT) {
+            eq.setBand(i, DynamicsProcessing.EqBand(true, CurveBuilder.bandCutoffs[i], gains[i]))
+        }
+        return eq
+    }
+
+    private fun buildMbc(p: EqProfile): DynamicsProcessing.Mbc {
+        val lev = if (p.leveler) p.levelerStrength.coerceIn(0.0, 1.0).toFloat() else 0f
+        val bass = p.bassEnhancer.coerceIn(0.0, 1.0).toFloat()
+        val on = lev > 0f || bass > 0f
+        val mbc = DynamicsProcessing.Mbc(true, on, MBC_BANDS)
+        // Low band: leveler + bass enhancer compression with make-up gain = sustained punch.
+        val lowRatio = maxOf(1f + 3f * lev, 1f + 3f * bass)
+        mbc.setBand(0, mbcBand(on, MBC_SPLIT_HZ, lowRatio, 4f * lev + 4f * bass, attack = if (bass > 0f) 10f else 20f))
+        // Everything above: leveler only.
+        mbc.setBand(1, mbcBand(on, 20000f, 1f + 3f * lev, 4f * lev))
+        return mbc
+    }
+
+    private fun mbcBand(
+        enabled: Boolean, cutoff: Float, ratio: Float, makeupDb: Float,
+        attack: Float = 20f, release: Float = 250f,
+    ) = DynamicsProcessing.MbcBand(
+        enabled, cutoff, attack, release,
+        ratio,
+        -28f,   // threshold dB
+        6f,     // knee
+        -90f,   // noise gate off
+        1f,     // expander off
+        0f,     // pre-gain
+        makeupDb,
+    )
 
     /** Returns (left dB, right dB) attenuation for a -1..1 balance. */
     private fun balanceTrims(balance: Double): Pair<Float, Float> {
@@ -210,6 +247,8 @@ class EffectEngine(private val repo: Repository) {
         private const val TAG = "ContourEngine"
         const val GLOBAL_SESSION = 0
         private const val CHANNELS = 2
+        private const val MBC_BANDS = 2
+        private const val MBC_SPLIT_HZ = 160f
         private const val PRIORITY = Int.MAX_VALUE
     }
 }
