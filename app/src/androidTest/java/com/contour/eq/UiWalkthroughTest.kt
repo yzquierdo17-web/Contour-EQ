@@ -5,6 +5,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.semantics.getOrNull
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -33,6 +34,11 @@ class UiWalkthroughTest {
     /** Taps a text, naming the step so a failure says exactly where it happened. */
     private fun tap(step: String, text: String) {
         try {
+            // scroll lists to it first, like a person would
+            runCatching {
+                compose.onAllNodes(androidx.compose.ui.test.hasScrollToNodeAction())[0]
+                    .performScrollToNode(androidx.compose.ui.test.hasText(text))
+            }
             waitForText(text)
             compose.onNodeWithText(text).performClick()
         } catch (e: Throwable) {

@@ -106,9 +106,10 @@ fun EqScreen(
                         color = TextDim, style = MaterialTheme.typography.bodySmall,
                     )
                 }
-                if (tab == 1) {
-                    Text("Drag the dots · double-tap the graph to add a band", color = TextDim, style = MaterialTheme.typography.bodySmall)
-                }
+                Text(
+                    if (tab == 1) "Drag the dots · double-tap the graph to add a band" else "Tap Parametric to drag bands on the graph",
+                    color = TextDim, style = MaterialTheme.typography.bodySmall,
+                )
                 Spacer(Modifier.height(10.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(

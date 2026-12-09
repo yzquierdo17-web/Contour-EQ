@@ -162,7 +162,7 @@ fun CurveGraph(
     fun freqAt(x: Float, w: Float) = (CurveBuilder.MIN_FREQ * exp(x / w * span)).coerceIn(20.0, 20000.0)
     fun gainAt(y: Float, h: Float) = ((h / 2 - y) / (h / 2) * range).coerceIn(-range, range)
 
-    var gesture = Modifier.fillMaxWidth().height(if (editable) 210.dp else 170.dp)
+    var gesture = Modifier.fillMaxWidth().height(185.dp) // same in both modes: no layout jump
     if (editable) {
         gesture = gesture
             .pointerInput(Unit) {
