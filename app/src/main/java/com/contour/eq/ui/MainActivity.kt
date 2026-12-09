@@ -20,6 +20,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -99,8 +100,9 @@ fun MainScreen(repo: Repository) {
     val profile = repo.activeProfile(state, device, fgApp)
     val profiles = repo.allProfiles(state)
 
+    Box(Modifier.fillMaxSize().background(PageBrush)) {
     Scaffold(
-        containerColor = Bg,
+        containerColor = Color.Transparent,
         topBar = {
             TopAppBar(
                 title = { Text("Contour EQ") },
@@ -110,23 +112,28 @@ fun MainScreen(repo: Repository) {
                     Switch(checked = state.enabled, onCheckedChange = { repo.setEnabled(it) })
                     Spacer(Modifier.width(12.dp))
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = Bg),
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
             )
         },
         bottomBar = {
-            NavigationBar(containerColor = Surface1) {
+            NavigationBar(
+                containerColor = Color.Transparent,
+                modifier = Modifier.navigationBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp).raised(28.dp, 18.dp),
+                windowInsets = WindowInsets(0, 0, 0, 0),
+            ) {
                 tabs.forEachIndexed { i, t ->
                     NavigationBarItem(
                         selected = tab == i,
                         onClick = { tab = i },
                         icon = { Icon(t.icon, null) },
+                        colors = NavigationBarItemDefaults.colors(indicatorColor = SunkTop),
                         label = { Text(t.label) },
                     )
                 }
             }
         },
     ) { pad ->
-        Column(Modifier.padding(pad).fillMaxSize().background(Bg)) {
+        Column(Modifier.padding(pad).fillMaxSize()) {
             if (!state.enabled) {
                 Text(
                     "Equalizer paused — audio is playing unprocessed",
@@ -142,4 +149,5 @@ fun MainScreen(repo: Repository) {
             }
         }
     }
+}
 }

@@ -47,6 +47,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -79,11 +80,7 @@ else String.format(Locale.US, "%.0f Hz", v)
 
 @Composable
 fun SectionCard(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    Card(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = Surface1),
-    ) { Column(Modifier.padding(16.dp)) { content() } }
+    Column(modifier.fillMaxWidth().raised().padding(16.dp)) { content() }
 }
 
 /**
@@ -156,14 +153,13 @@ fun CurveGraph(
         fun x(f: Double) = (ln(f / CurveBuilder.MIN_FREQ) / span * w).toFloat()
         fun y(db: Double) = (h / 2 - db.coerceIn(-range, range) / range * (h / 2)).toFloat()
 
-        drawRoundRect(Surface2, cornerRadius = CornerRadius(24f, 24f))
+        drawScreen()
 
-        // Live spectrum (0..1 per log-spaced bin)
+        // Live spectrum (0..1 per log-spaced bin), as 3D bars
         if (spectrum != null && spectrum.isNotEmpty()) {
-            val bw = w / spectrum.size
+            val bw = w / (spectrum.size + 1)
             spectrum.forEachIndexed { i, v ->
-                val bh = v.coerceIn(0f, 1f) * h * 0.9f
-                drawRect(Color(0xFF9F7AEA).copy(alpha = 0.22f), Offset(i * bw + 1f, h - bh), Size(bw - 2f, bh))
+                drawBar3d(i * bw + bw * 0.15f, bw * 0.62f, h - 6f, v.coerceIn(0f, 1f) * h * 0.85f, Violet)
             }
         }
 
@@ -180,15 +176,14 @@ fun CurveGraph(
         val fill = Path().apply {
             addPath(line); lineTo(w, y(0.0)); lineTo(0f, y(0.0)); close()
         }
-        drawPath(fill, Accent.copy(alpha = 0.16f))
-        drawPath(line, Accent, style = Stroke(width = 5f))
+        drawPath(fill, Brush.verticalGradient(listOf(Accent.copy(alpha = 0.34f), Accent.copy(alpha = 0.03f)), 0f, h))
+        drawGlow(line, Accent)
 
         if (editable) {
             bands.forEachIndexed { i, b ->
                 val c = Offset(x(b.freq), y(if (b.type.usesGain) b.gainDb else 0.0))
                 val active = i == dragging
-                drawCircle(if (b.enabled) Color.White else TextDim, radius = if (active) 22f else 16f, center = c)
-                drawCircle(if (b.enabled) Accent else Surface2, radius = if (active) 15f else 10f, center = c)
+                drawSphere(c, if (active) 22f else 16f, if (b.enabled) Accent else TextDim)
             }
         }
     }
@@ -215,11 +210,11 @@ fun VerticalFader(
         Spacer(Modifier.height(6.dp))
         Box(
             Modifier
-                .width(28.dp)
-                .height(190.dp)
+                .width(30.dp)
+                .height(200.dp)
                 .pointerInput(range) {
                     fun toValue(yPx: Float): Double {
-                        val t = 1.0 - (yPx / size.height).coerceIn(0f, 1f)
+                        val t = 1.0 - ((yPx - 15f) / (size.height - 30f)).coerceIn(0f, 1f)
                         val v = range.start + t * span
                         return (Math.round(v * 2) / 2.0).coerceIn(range.start, range.endInclusive)
                     }
@@ -233,15 +228,34 @@ fun VerticalFader(
         ) {
             Canvas(Modifier.matchParentSize()) {
                 val cx = size.width / 2
-                val track = 6f
-                drawRoundRect(Surface2, Offset(cx - track / 2, 0f), Size(track, size.height), CornerRadius(track))
-                val zeroY = size.height * (1 - ((0.0 - range.start) / span)).toFloat()
-                val vy = size.height * (1 - ((value - range.start) / span)).toFloat()
+                val track = 10f
+                val knobH = 30f
+                val usable = size.height - knobH
+                fun yOf(v: Double) = knobH / 2 + usable * (1 - ((v - range.start) / span)).toFloat()
+                // sunken slot
+                drawRoundRect(
+                    Brush.horizontalGradient(listOf(Color.Black, Color(0xFF1A1D26), Color.Black), cx - track / 2, cx + track / 2),
+                    Offset(cx - track / 2, 0f), Size(track, size.height), CornerRadius(track),
+                )
+                drawRoundRect(
+                    Color.White.copy(alpha = 0.08f), Offset(cx - track / 2, 0f), Size(track, size.height), CornerRadius(track),
+                    style = Stroke(1f),
+                )
+                // scale ticks
+                for (db in listOf(-12.0, -6.0, 0.0, 6.0, 12.0)) {
+                    val ty = yOf(db)
+                    drawLine(Color.White.copy(alpha = if (db == 0.0) 0.35f else 0.12f), Offset(cx - 16f, ty), Offset(cx - 9f, ty), 1.5f)
+                    drawLine(Color.White.copy(alpha = if (db == 0.0) 0.35f else 0.12f), Offset(cx + 9f, ty), Offset(cx + 16f, ty), 1.5f)
+                }
+                // glowing level inside the slot
+                val zeroY = yOf(0.0)
+                val vy = yOf(value)
                 val top = minOf(zeroY, vy); val bottom = maxOf(zeroY, vy)
-                drawRoundRect(Accent, Offset(cx - track / 2, top), Size(track, bottom - top), CornerRadius(track))
-                drawLine(Color.White.copy(alpha = 0.25f), Offset(cx - 10, zeroY), Offset(cx + 10, zeroY), 2f)
-                drawCircle(Color.White, radius = 18f, center = Offset(cx, vy))
-                drawCircle(Accent, radius = 11f, center = Offset(cx, vy))
+                if (bottom - top > 1f) {
+                    drawRoundRect(Accent.copy(alpha = 0.25f), Offset(cx - 7f, top), Size(14f, bottom - top), CornerRadius(7f))
+                    drawRoundRect(Accent, Offset(cx - 2.5f, top), Size(5f, bottom - top), CornerRadius(2.5f))
+                }
+                drawFaderKnob(Offset(cx, vy), size.width * 0.92f, knobH, if (value == 0.0) TextDim else Accent)
             }
         }
         Spacer(Modifier.height(6.dp))
@@ -325,5 +339,23 @@ private fun PickRow(text: String, selected: Boolean, onClick: () -> Unit) {
     ) {
         Text(text, Modifier.weight(1f), fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
         if (selected) Icon(Icons.Filled.Check, null, tint = Accent, modifier = Modifier.size(18.dp))
+    }
+}
+
+/** Hardware-style toggle button: raised when off, pressed in and lit when on. */
+@Composable
+fun DepthChip(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Box(
+        modifier
+            .then(if (selected) Modifier.sunken(14.dp) else Modifier.raised(14.dp, 6.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 9.dp),
+    ) {
+        Text(
+            text,
+            color = if (selected) Accent else MaterialTheme.colorScheme.onSurface,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            style = MaterialTheme.typography.bodyMedium,
+        )
     }
 }

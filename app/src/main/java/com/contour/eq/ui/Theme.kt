@@ -12,6 +12,7 @@ val Surface1 = Color(0xFF171920)
 val Surface2 = Color(0xFF20232C)
 val TextDim = Color(0xFF8A90A0)
 val Warn = Color(0xFFF6AD55)
+val Violet = Color(0xFF9F7AEA)
 
 private val scheme = darkColorScheme(
     primary = Accent,

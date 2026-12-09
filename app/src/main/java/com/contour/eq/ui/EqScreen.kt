@@ -90,10 +90,10 @@ fun EqScreen(
                 }
                 Spacer(Modifier.height(10.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = if (bypassed) Warn.copy(alpha = 0.25f) else Surface2,
-                        modifier = Modifier.pointerInput(Unit) {
+                    Box(
+                        modifier = Modifier
+                            .then(if (bypassed) Modifier.sunken(14.dp) else Modifier.raised(14.dp, 8.dp))
+                            .pointerInput(Unit) {
                             detectTapGestures(onPress = {
                                 repo.setBypass(true)
                                 tryAwaitRelease()
@@ -109,14 +109,13 @@ fun EqScreen(
                         )
                     }
                     Spacer(Modifier.weight(1f))
-                    FilterChip(
-                        selected = showSpectrum,
+                    DepthChip(
+                        "Spectrum", showSpectrum,
                         onClick = {
                             if (showSpectrum) showSpectrum = false
                             else if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) showSpectrum = true
                             else micLauncher.launch(Manifest.permission.RECORD_AUDIO)
                         },
-                        label = { Text("Spectrum") },
                     )
                 }
                 val built = CurveBuilder.build(profile, volume)
@@ -130,8 +129,8 @@ fun EqScreen(
         }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                FilterChip(selected = tab == 0, onClick = { tab = 0 }, label = { Text("Graphic") })
-                FilterChip(selected = tab == 1, onClick = { tab = 1 }, label = { Text("Parametric (${profile.paramBands.size})") })
+                DepthChip("Graphic", tab == 0, onClick = { tab = 0 })
+                DepthChip("Parametric (${profile.paramBands.size})", tab == 1, onClick = { tab = 1 })
                 Spacer(Modifier.weight(1f))
                 IconButton(onClick = {
                     repo.editActive {

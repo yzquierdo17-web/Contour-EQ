@@ -5,7 +5,9 @@ import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -165,13 +167,14 @@ private fun ProfileRow(
     onUse: () -> Unit, onDuplicate: () -> Unit, onRename: () -> Unit, onDelete: () -> Unit, onShare: () -> Unit,
 ) {
     var menu by remember { mutableStateOf(false) }
-    Card(
-        Modifier.fillMaxWidth().clickable(onClick = onUse),
-        colors = CardDefaults.cardColors(containerColor = if (isActive) AccentDim.copy(alpha = 0.45f) else Surface1),
+    Box(
+        Modifier.fillMaxWidth()
+            .then(if (isActive) Modifier.sunken(18.dp).border(1.dp, Accent.copy(alpha = 0.5f), RoundedCornerShape(18.dp)) else Modifier.raised(18.dp, 8.dp))
+            .clickable(onClick = onUse),
     ) {
         Row(Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(p.name, fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Normal)
+                Text(p.name, fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Normal, color = if (isActive) Accent else MaterialTheme.colorScheme.onSurface)
                 Text(
                     (if (p.builtIn) "Built-in" else "Custom") + if (isActive) " · active" else "",
                     color = TextDim, style = MaterialTheme.typography.bodySmall,
