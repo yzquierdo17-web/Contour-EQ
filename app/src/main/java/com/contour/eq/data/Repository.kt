@@ -82,6 +82,31 @@ class Repository private constructor(context: Context) {
         app: String? = _foregroundApp.value,
     ): EqProfile = profile(resolveProfileId(device, s, app), s)
 
+    fun correctionFor(device: OutputDevice = _currentDevice.value, s: AppState = _state.value): Correction? =
+        s.deviceCorrections[device.key]
+
+    /** Active profile with this device's headphone correction layered underneath. What the engine plays. */
+    fun effectiveProfile(
+        s: AppState = _state.value,
+        device: OutputDevice = _currentDevice.value,
+        app: String? = _foregroundApp.value,
+    ): EqProfile = withCorrection(activeProfile(s, device, app), correctionFor(device, s))
+
+    fun setCorrection(deviceKey: String, c: Correction?) = _state.update { s ->
+        s.copy(
+            deviceCorrections = if (c == null) s.deviceCorrections - deviceKey else s.deviceCorrections + (deviceKey to c),
+            autoChecked = s.autoChecked + deviceKey,
+        )
+    }
+
+    fun setCorrectionEnabled(deviceKey: String, on: Boolean) = _state.update { s ->
+        val c = s.deviceCorrections[deviceKey] ?: return@update s
+        s.copy(deviceCorrections = s.deviceCorrections + (deviceKey to c.copy(enabled = on)))
+    }
+
+    fun markAutoChecked(deviceKey: String) = _state.update { it.copy(autoChecked = it.autoChecked + deviceKey) }
+    fun setAutoCorrection(on: Boolean) = _state.update { it.copy(autoCorrection = on) }
+
     /**
      * Edits the profile playing right now. Editing a built-in preset makes a personal copy
      * and points this device (or the app in front) at it, so presets are never destroyed.
@@ -213,6 +238,16 @@ class Repository private constructor(context: Context) {
     }
 
     companion object {
+        fun withCorrection(p: EqProfile, c: Correction?): EqProfile {
+            if (c == null || !c.enabled) return p
+            return p.copy(
+                paramBands = c.bands + p.paramBands,
+                customCurve = com.contour.eq.dsp.CurveBuilder.mergeCurves(c.curve, p.customCurve),
+                // Auto headroom already covers the correction's boosts; otherwise honour its preamp.
+                preampDb = p.preampDb + if (p.autoPreamp) 0.0 else c.preampDb,
+            )
+        }
+
         @Volatile private var instance: Repository? = null
         fun get(context: Context): Repository =
             instance ?: synchronized(this) {

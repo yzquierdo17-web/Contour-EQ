@@ -26,7 +26,9 @@ import androidx.core.content.ContextCompat
 import com.contour.eq.R
 import com.contour.eq.audio.EffectEngine
 import com.contour.eq.audio.ForegroundAppTracker
+import com.contour.eq.data.AutoEqCatalog
 import com.contour.eq.data.EqProfile
+import com.contour.eq.data.OutputKind
 import com.contour.eq.audio.OutputDeviceMonitor
 import com.contour.eq.data.Repository
 import com.contour.eq.ui.MainActivity
@@ -111,10 +113,31 @@ class EqService : Service() {
             }
         }
 
+        // AutoEQ: when new Bluetooth headphones connect, find and apply their correction
+        val catalog = AutoEqCatalog(this)
+        scope.launch {
+            repo.currentDevice.collectLatest { device ->
+                val s = repo.state.value
+                if (device.kind != OutputKind.BLUETOOTH || !s.autoCorrection) return@collectLatest
+                if (s.deviceCorrections.containsKey(device.key) || device.key in s.autoChecked) return@collectLatest
+                try {
+                    val entry = catalog.match(catalog.load(), device.name)
+                    if (entry == null) {
+                        repo.markAutoChecked(device.key)
+                    } else {
+                        repo.setCorrection(device.key, catalog.fetchCorrection(entry, auto = true))
+                        Log.i(TAG, "AutoEQ: ${device.name} -> ${entry.name} (${entry.source})")
+                    }
+                } catch (e: Exception) {
+                    Log.w(TAG, "AutoEQ lookup failed, will retry next connect", e)
+                }
+            }
+        }
+
         // Re-apply on profile edit, route/app/volume change, or A/B bypass
         scope.launch {
             combine(repo.state, repo.currentDevice, repo.volume, repo.foregroundApp, repo.bypass) { s, device, vol, app, bypass ->
-                Applied(repo.activeProfile(s, device, app), vol, s.enabled && !bypass, s.enabled, device.name, app)
+                Applied(repo.effectiveProfile(s, device, app), vol, s.enabled && !bypass, s.enabled, device.name, app)
             }.distinctUntilChanged().collectLatest { a ->
                 engine.apply(a.profile, a.volume, a.processing)
                 val where = a.app?.let { ForegroundAppTracker.labelOf(this@EqService, it) } ?: a.deviceName

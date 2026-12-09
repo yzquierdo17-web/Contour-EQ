@@ -114,4 +114,30 @@ class DspTest {
         assertEquals("GRAS RA0045", e[1].rig)
         assertTrue(e[1].path.endsWith("(ANC%20Off)"))
     }
+
+    private val sample = listOf(
+        com.contour.eq.data.AutoEqCatalog.Entry("Samsung Galaxy Buds2 Pro", "oratory1990/in-ear/Samsung%20Galaxy%20Buds2%20Pro", "oratory1990", null),
+        com.contour.eq.data.AutoEqCatalog.Entry("Samsung Galaxy Buds2", "Rtings/in-ear/Samsung%20Galaxy%20Buds2", "Rtings", null),
+        com.contour.eq.data.AutoEqCatalog.Entry("Sony WH-1000XM5", "oratory1990/over-ear/Sony%20WH-1000XM5", "oratory1990", null),
+        com.contour.eq.data.AutoEqCatalog.Entry("Sony WH-1000XM4", "oratory1990/over-ear/Sony%20WH-1000XM4", "oratory1990", null),
+        com.contour.eq.data.AutoEqCatalog.Entry("Apple AirPods Pro", "crinacle/711%20in-ear/Apple%20AirPods%20Pro", "crinacle", "711"),
+        com.contour.eq.data.AutoEqCatalog.Entry("Apple AirPods Pro 2", "crinacle/711%20in-ear/Apple%20AirPods%20Pro%202", "crinacle", "711"),
+    )
+
+    @Test fun matchesBluetoothNames() {
+        val m = com.contour.eq.data.AutoEqCatalog.Companion
+        assertEquals("Samsung Galaxy Buds2 Pro", m.bestMatch(sample, "Galaxy Buds2 Pro")?.name)
+        assertEquals("Sony WH-1000XM4", m.bestMatch(sample, "LE_WH-1000XM4")?.name)
+        assertEquals("Apple AirPods Pro", m.bestMatch(sample, "Yamil\u2019s AirPods Pro")?.name)
+        assertEquals(null, m.bestMatch(sample, "Car Stereo"))
+    }
+
+    @Test fun correctionLayersUnderProfile() {
+        val p = EqProfile("p", "p", paramBands = listOf(ParamBand(FilterType.PEAK, 100.0, 3.0, 1.0)), autoPreamp = false)
+        val c = com.contour.eq.data.Correction("c", bands = listOf(ParamBand(FilterType.PEAK, 5000.0, 2.0, 1.0)), preampDb = -2.0)
+        val merged = com.contour.eq.data.Repository.withCorrection(p, c)
+        assertEquals(2, merged.paramBands.size)
+        assertEquals(-2.0, merged.preampDb, 1e-9)
+        assertEquals(1, com.contour.eq.data.Repository.withCorrection(p, c.copy(enabled = false)).paramBands.size)
+    }
 }

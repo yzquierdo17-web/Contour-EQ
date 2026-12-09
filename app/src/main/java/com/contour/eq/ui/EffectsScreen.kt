@@ -2,6 +2,15 @@ package com.contour.eq.ui
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.VolumeUp
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.Compress
+import androidx.compose.material.icons.filled.Hearing
+import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.SurroundSound
+import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -25,7 +34,7 @@ fun EffectsScreen(repo: Repository, profile: EqProfile, state: AppState, status:
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             SectionCard {
-                Title("Gain")
+                IconTitle(Icons.Filled.VolumeUp, "Gain")
                 SwitchRow(
                     "Auto headroom", "Lowers volume by the biggest boost so nothing clips",
                     profile.autoPreamp,
@@ -43,7 +52,7 @@ fun EffectsScreen(repo: Repository, profile: EqProfile, state: AppState, status:
         }
         item {
             SectionCard {
-                Title("Tone")
+                IconTitle(Icons.Filled.Tune, "Tone")
                 LabeledSlider("Bass boost", profile.bassBoostDb, fmtDb(profile.bassBoostDb), 0.0..12.0,
                     onChange = { v -> edit { it.copy(bassBoostDb = r1(v)) } })
                 LabeledSlider("Treble", profile.trebleDb, fmtDb(profile.trebleDb), -8.0..8.0,
@@ -62,7 +71,7 @@ fun EffectsScreen(repo: Repository, profile: EqProfile, state: AppState, status:
         }
         item {
             SectionCard {
-                Title("Volume leveler")
+                IconTitle(Icons.Filled.Compress, "Volume leveler")
                 SwitchRow(
                     "Even out loudness", "Tames loud ads, quiet dialogue and sudden explosions",
                     profile.leveler,
@@ -76,7 +85,7 @@ fun EffectsScreen(repo: Repository, profile: EqProfile, state: AppState, status:
         }
         item {
             SectionCard {
-                Title("Hearing test")
+                IconTitle(Icons.Filled.Hearing, "Hearing test")
                 val has = profile.hearingLeft.isNotEmpty() || profile.hearingRight.isNotEmpty()
                 Text(
                     if (has) "Your per-ear correction is saved in this profile."
@@ -101,7 +110,7 @@ fun EffectsScreen(repo: Repository, profile: EqProfile, state: AppState, status:
         }
         item {
             SectionCard {
-                Title("Loudness")
+                IconTitle(Icons.Filled.GraphicEq, "Loudness")
                 SwitchRow(
                     "Loudness compensation",
                     "Restores bass and treble at low volume (now ${(volume * 100).roundToInt()}%)",
@@ -116,7 +125,7 @@ fun EffectsScreen(repo: Repository, profile: EqProfile, state: AppState, status:
         }
         item {
             SectionCard {
-                Title("Limiter")
+                IconTitle(Icons.Filled.Shield, "Limiter")
                 SwitchRow("Limiter", "Catches peaks before they distort", profile.limiterEnabled) { on ->
                     edit { it.copy(limiterEnabled = on) }
                 }
@@ -130,7 +139,7 @@ fun EffectsScreen(repo: Repository, profile: EqProfile, state: AppState, status:
         }
         item {
             SectionCard {
-                Title("Spatial")
+                IconTitle(Icons.Filled.SurroundSound, "Spatial")
                 LabeledSlider(
                     "Virtualizer",
                     profile.virtualizerStrength.toDouble(),
@@ -149,7 +158,7 @@ fun EffectsScreen(repo: Repository, profile: EqProfile, state: AppState, status:
         }
         item {
             SectionCard {
-                Title("Engine")
+                IconTitle(Icons.Filled.Memory, "Engine")
                 SwitchRow(
                     "Global mode",
                     "Apply to all audio (games, browsers, any app). Works on most phones.",
@@ -175,12 +184,6 @@ fun EffectsScreen(repo: Repository, profile: EqProfile, state: AppState, status:
             }
         }
     }
-}
-
-@Composable
-private fun Title(text: String) {
-    Text(text, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleMedium)
-    Spacer(Modifier.height(4.dp))
 }
 
 @Composable

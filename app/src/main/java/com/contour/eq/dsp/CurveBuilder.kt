@@ -155,6 +155,15 @@ object CurveBuilder {
         return a.gainDb + t * (b.gainDb - a.gainDb)
     }
 
+    /** Sum of two free-form curves (either may be empty). */
+    fun mergeCurves(a: List<CurvePoint>, b: List<CurvePoint>): List<CurvePoint> {
+        if (a.isEmpty()) return b
+        if (b.isEmpty()) return a
+        return (a.map { it.freq } + b.map { it.freq }).distinct().sorted().map { f ->
+            CurvePoint(f, interpolateCurve(a, f) + interpolateCurve(b, f))
+        }
+    }
+
     fun logSpace(from: Double, to: Double, n: Int): DoubleArray {
         val ratio = to / from
         return DoubleArray(n) { i -> from * ratio.pow(i.toDouble() / (n - 1)) }

@@ -50,6 +50,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
@@ -57,7 +58,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.contour.eq.data.Correction
 import com.contour.eq.data.EqProfile
+import com.contour.eq.data.Repository
 import com.contour.eq.data.OutputKind
 import com.contour.eq.dsp.CurveBuilder
 import java.util.Locale
@@ -96,8 +99,16 @@ fun CurveGraph(
     editable: Boolean = false,
     onBandDrag: (index: Int, freq: Double, gainDb: Double) -> Unit = { _, _, _ -> },
     onAddBand: (freq: Double, gainDb: Double) -> Unit = { _, _ -> },
+    correction: Correction? = null,
 ) {
-    val pts = CurveBuilder.displayCurve(profile, 160, volume, withPreamp = false)
+    val pts = CurveBuilder.displayCurve(Repository.withCorrection(profile, correction), 160, volume, withPreamp = false)
+    val corrPts = remember(correction) {
+        correction?.takeIf { it.enabled }?.let {
+            CurveBuilder.displayCurve(
+                EqProfile("c", "c", paramBands = it.bands, customCurve = it.curve, autoPreamp = false), 120, withPreamp = false,
+            )
+        }
+    }
     val range = 15.0
     val span = ln(CurveBuilder.MAX_FREQ / CurveBuilder.MIN_FREQ)
     val bands = profile.paramBands
@@ -177,6 +188,11 @@ fun CurveGraph(
             addPath(line); lineTo(w, y(0.0)); lineTo(0f, y(0.0)); close()
         }
         drawPath(fill, Brush.verticalGradient(listOf(Accent.copy(alpha = 0.34f), Accent.copy(alpha = 0.03f)), 0f, h))
+        if (corrPts != null) {
+            val cp = Path()
+            corrPts.forEachIndexed { i, (f, db) -> if (i == 0) cp.moveTo(x(f), y(db)) else cp.lineTo(x(f), y(db)) }
+            drawPath(cp, Color.White.copy(alpha = 0.45f), style = Stroke(2.5f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f))))
+        }
         drawGlow(line, Accent)
 
         if (editable) {
@@ -278,12 +294,11 @@ fun LabeledSlider(
             Text(title, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
             Text(valueText, color = if (enabled) Accent else TextDim, style = MaterialTheme.typography.bodyMedium)
         }
-        Slider(
-            value = value.toFloat().coerceIn(range.start.toFloat(), range.endInclusive.toFloat()),
-            onValueChange = { onChange(it.toDouble()) },
-            valueRange = range.start.toFloat()..range.endInclusive.toFloat(),
+        DepthSlider(
+            value = value.toFloat(),
+            range = range.start.toFloat()..range.endInclusive.toFloat(),
+            onChange = { onChange(it.toDouble()) },
             enabled = enabled,
-            steps = steps,
         )
     }
 }
@@ -298,7 +313,7 @@ fun SwitchRow(title: String, subtitle: String? = null, checked: Boolean, enabled
             Text(title, style = MaterialTheme.typography.bodyLarge)
             if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = TextDim)
         }
-        Switch(checked = checked, onCheckedChange = onChange, enabled = enabled)
+        DepthSwitch(checked, onChange, enabled)
     }
 }
 

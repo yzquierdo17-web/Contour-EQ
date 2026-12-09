@@ -14,7 +14,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.ContentPaste
+import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.FileOpen
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
@@ -66,9 +68,9 @@ fun ProfilesScreen(repo: Repository, state: AppState, active: EqProfile, device:
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
             SectionCard {
-                Text("AutoEQ for your headphones", fontWeight = FontWeight.SemiBold)
+                IconTitle(Icons.Filled.Headphones, "AutoEQ")
                 Text(
-                    "Find your model, then import its ParametricEQ.txt or GraphicEQ.txt to correct its sound.",
+                    "Search your headphones to correct their sound on ${device.name}. Your profile keeps playing on top. You can also import AutoEQ text as its own profile.",
                     color = TextDim, style = MaterialTheme.typography.bodySmall,
                 )
                 Spacer(Modifier.height(10.dp))
@@ -88,7 +90,7 @@ fun ProfilesScreen(repo: Repository, state: AppState, active: EqProfile, device:
         }
         item {
             SectionCard {
-                Text("Backup", fontWeight = FontWeight.SemiBold)
+                IconTitle(Icons.Filled.Backup, "Backup")
                 Text(
                     "Save every profile, device and app assignment to a file, or restore one (replaces what's here).",
                     color = TextDim, style = MaterialTheme.typography.bodySmall,
@@ -144,7 +146,8 @@ fun ProfilesScreen(repo: Repository, state: AppState, active: EqProfile, device:
 
     if (searching) {
         AutoEqSearchDialog(
-            onPicked = { profile -> repo.addProfile(profile, assignToCurrent = true); searching = false },
+            initialQuery = device.name.takeIf { device.kind == com.contour.eq.data.OutputKind.BLUETOOTH }.orEmpty(),
+            onPicked = { c -> repo.setCorrection(device.key, c); searching = false },
             onDismiss = { searching = false },
         )
     }
@@ -173,6 +176,8 @@ private fun ProfileRow(
             .clickable(onClick = onUse),
     ) {
         Row(Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Sparkline(p)
+            Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(p.name, fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Normal, color = if (isActive) Accent else MaterialTheme.colorScheme.onSurface)
                 Text(
@@ -193,65 +198,6 @@ private fun ProfileRow(
             }
         }
     }
-}
-
-@Composable
-private fun AutoEqSearchDialog(onPicked: (EqProfile) -> Unit, onDismiss: () -> Unit) {
-    val context = LocalContext.current
-    val catalog = remember { AutoEqCatalog(context) }
-    val scope = rememberCoroutineScope()
-    var all by remember { mutableStateOf<List<AutoEqCatalog.Entry>?>(null) }
-    var error by remember { mutableStateOf<String?>(null) }
-    var query by remember { mutableStateOf("") }
-    var busy by remember { mutableStateOf<String?>(null) }
-
-    LaunchedEffect(Unit) {
-        try { all = catalog.load() } catch (e: Exception) { error = "Couldn't download the AutoEQ list. Check your connection." }
-    }
-    val results = remember(all, query) { all?.let { catalog.search(it, query) } ?: emptyList() }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
-        title = { Text("AutoEQ search") },
-        text = {
-            Column {
-                OutlinedTextField(
-                    query, { query = it }, singleLine = true,
-                    placeholder = { Text("Salnotes Zero, AirPods Pro, HD 650…") },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Spacer(Modifier.height(8.dp))
-                when {
-                    error != null -> Text(error!!, color = MaterialTheme.colorScheme.error)
-                    all == null -> Row(verticalAlignment = Alignment.CenterVertically) {
-                        CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                        Spacer(Modifier.width(8.dp)); Text("Loading database…", color = TextDim)
-                    }
-                    busy != null -> Text("Downloading $busy…", color = TextDim)
-                    query.isBlank() -> Text("${all!!.size} measurements available. Type your model.", color = TextDim)
-                    results.isEmpty() -> Text("No matches. Try fewer words.", color = TextDim)
-                    else -> LazyColumn(Modifier.heightIn(max = 380.dp)) {
-                        items(results, key = { it.path }) { e ->
-                            Column(
-                                Modifier.fillMaxWidth().clickable {
-                                    busy = e.name
-                                    scope.launch {
-                                        try { onPicked(catalog.fetchProfile(e)) }
-                                        catch (ex: Exception) { error = "Couldn't download ${e.name}. Try another measurement." }
-                                        finally { busy = null }
-                                    }
-                                }.padding(vertical = 10.dp)
-                            ) {
-                                Text(e.name)
-                                Text(e.label, color = TextDim, style = MaterialTheme.typography.bodySmall)
-                            }
-                        }
-                    }
-                }
-            }
-        },
-    )
 }
 
 /** onImport returns an error message, or null on success. */

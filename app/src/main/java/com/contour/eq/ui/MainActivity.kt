@@ -9,7 +9,10 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.background
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Devices
@@ -84,7 +87,6 @@ private val tabs = listOf(
     Tab("Profiles", Icons.Filled.LibraryMusic),
 )
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MainScreen(repo: Repository) {
     val state by repo.state.collectAsStateWithLifecycle()
@@ -104,16 +106,25 @@ fun MainScreen(repo: Repository) {
     Scaffold(
         containerColor = Color.Transparent,
         topBar = {
-            TopAppBar(
-                title = { Text("Contour EQ") },
-                actions = {
-                    Text(if (state.enabled) "On" else "Off", color = if (state.enabled) Accent else TextDim)
-                    Spacer(Modifier.width(8.dp))
-                    Switch(checked = state.enabled, onCheckedChange = { repo.setEnabled(it) })
-                    Spacer(Modifier.width(12.dp))
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
-            )
+            Row(
+                Modifier.fillMaxWidth().statusBarsPadding().padding(start = 20.dp, end = 16.dp, top = 10.dp, bottom = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("Contour EQ", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+                    val correction = state.deviceCorrections[device.key]?.takeIf { it.enabled }
+                    Text(
+                        when {
+                            !state.enabled -> "Paused · audio is unprocessed"
+                            else -> listOfNotNull(overrideLabel ?: device.name, profile.name, correction?.let { "AutoEQ" }).joinToString(" · ")
+                        },
+                        color = if (state.enabled) TextDim else Warn,
+                        style = MaterialTheme.typography.bodySmall,
+                        maxLines = 1,
+                    )
+                }
+                PowerButton(state.enabled) { repo.setEnabled(!state.enabled) }
+            }
         },
         bottomBar = {
             NavigationBar(
@@ -133,16 +144,9 @@ fun MainScreen(repo: Repository) {
             }
         },
     ) { pad ->
-        Column(Modifier.padding(pad).fillMaxSize()) {
-            if (!state.enabled) {
-                Text(
-                    "Equalizer paused — audio is playing unprocessed",
-                    color = Warn, style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                )
-            }
-            when (tab) {
-                0 -> EqScreen(repo, profile, device, volume, profiles, overrideLabel, overridePkg)
+        Crossfade(targetState = tab, modifier = Modifier.padding(pad).fillMaxSize(), label = "tabs") { current ->
+            when (current) {
+                0 -> EqScreen(repo, profile, device, volume, profiles, overrideLabel, overridePkg, state)
                 1 -> EffectsScreen(repo, profile, state, status, volume)
                 2 -> DevicesScreen(repo, state, device)
                 else -> ProfilesScreen(repo, state, profile, device)

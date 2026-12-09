@@ -8,6 +8,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Headphones
+import androidx.compose.material.icons.filled.Layers
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.contour.eq.audio.ForegroundAppTracker
@@ -57,8 +60,11 @@ fun DevicesScreen(repo: Repository, state: AppState, current: OutputDevice) {
             }
         }
         item {
+            CorrectionCard(repo, current, state.deviceCorrections[current.key], current.key in state.autoChecked, state.autoCorrection)
+        }
+        item {
             SectionCard {
-                Text("By output type", fontWeight = FontWeight.SemiBold)
+                IconTitle(Icons.Filled.Tune, "By output type")
                 Text("Used for any device of that type without its own profile.", color = TextDim, style = MaterialTheme.typography.bodySmall)
                 Spacer(Modifier.height(8.dp))
                 listOf(OutputKind.WIRED, OutputKind.USB, OutputKind.BLUETOOTH, OutputKind.SPEAKER).forEach { k ->
@@ -70,7 +76,12 @@ fun DevicesScreen(repo: Repository, state: AppState, current: OutputDevice) {
         }
         item {
             SectionCard {
-                Text("Your devices", fontWeight = FontWeight.SemiBold)
+                IconTitle(Icons.Filled.Headphones, "Your devices")
+                SwitchRow(
+                    "Auto-detect headphones",
+                    "Applies the AutoEQ correction when new Bluetooth headphones connect",
+                    state.autoCorrection,
+                ) { repo.setAutoCorrection(it) }
                 if (state.knownDevices.isEmpty()) {
                     Text(
                         "Connect Bluetooth headphones, a USB DAC or wired headphones and they'll show up here.",
@@ -82,7 +93,8 @@ fun DevicesScreen(repo: Repository, state: AppState, current: OutputDevice) {
                         Box(Modifier.weight(1f)) {
                             AssignRow(
                                 d.kind, d.name + if (d.key == current.key) "  •  connected" else "",
-                                nameOf(state.deviceProfiles[d.key]) ?: "Follows ${d.kind.label} setting",
+                                (nameOf(state.deviceProfiles[d.key]) ?: "Follows ${d.kind.label} setting") +
+                                    (state.deviceCorrections[d.key]?.let { " · AutoEQ: ${it.name}" } ?: ""),
                             ) { target = PickTarget.Device(d) }
                         }
                         IconButton(onClick = { repo.forgetDevice(d.key) }) {
@@ -94,7 +106,7 @@ fun DevicesScreen(repo: Repository, state: AppState, current: OutputDevice) {
         }
         item {
             SectionCard {
-                Text("Per-app profiles", fontWeight = FontWeight.SemiBold)
+                IconTitle(Icons.Filled.Apps, "Per-app profiles")
                 Text(
                     "Give a game or app its own sound. It takes over while that app is open, on any output.",
                     color = TextDim, style = MaterialTheme.typography.bodySmall,
@@ -133,7 +145,7 @@ fun DevicesScreen(repo: Repository, state: AppState, current: OutputDevice) {
         }
         item {
             SectionCard {
-                Text("Fallback", fontWeight = FontWeight.SemiBold)
+                IconTitle(Icons.Filled.Layers, "Fallback")
                 AssignRow(OutputKind.OTHER, "Default profile", nameOf(state.defaultProfileId) ?: "Flat") {
                     target = PickTarget.Default
                 }

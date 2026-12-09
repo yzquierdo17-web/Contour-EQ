@@ -25,6 +25,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.contour.eq.data.AppState
 import com.contour.eq.data.EqProfile
 import com.contour.eq.data.FilterType
 import com.contour.eq.data.OutputDevice
@@ -41,8 +42,9 @@ private val GRAPHIC_LABELS = listOf("31", "62", "125", "250", "500", "1k", "2k",
 @Composable
 fun EqScreen(
     repo: Repository, profile: EqProfile, device: OutputDevice, volume: Double, profiles: List<EqProfile>,
-    appLabel: String?, appPkg: String?,
+    appLabel: String?, appPkg: String?, state: AppState,
 ) {
+    val correction = state.deviceCorrections[device.key]
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var picking by remember { mutableStateOf(false) }
     var showSpectrum by rememberSaveable { mutableStateOf(false) }
@@ -84,7 +86,14 @@ fun EqScreen(
                         }
                     },
                     onAddBand = { f, g -> repo.editActive { it.copy(paramBands = it.paramBands + ParamBand(FilterType.PEAK, f, g, 1.0)) } },
+                    correction = correction,
                 )
+                if (correction?.enabled == true) {
+                    Text(
+                        "Dashed line: ${correction.name} correction · glowing line: what you hear",
+                        color = TextDim, style = MaterialTheme.typography.bodySmall,
+                    )
+                }
                 if (tab == 1) {
                     Text("Drag the dots · double-tap the graph to add a band", color = TextDim, style = MaterialTheme.typography.bodySmall)
                 }
@@ -118,7 +127,7 @@ fun EqScreen(
                         },
                     )
                 }
-                val built = CurveBuilder.build(profile, volume)
+                val built = CurveBuilder.build(Repository.withCorrection(profile, correction), volume)
                 Spacer(Modifier.height(6.dp))
                 Text(
                     "Peak boost ${fmtDb(maxOf(0.0, built.peakDb))} · output gain ${fmtDb(built.preampDb.toDouble())}" +
@@ -126,6 +135,9 @@ fun EqScreen(
                     color = TextDim, style = MaterialTheme.typography.bodySmall,
                 )
             }
+        }
+        item {
+            CorrectionCard(repo, device, correction, device.key in state.autoChecked, state.autoCorrection)
         }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -243,7 +255,7 @@ private fun ParamBandCard(index: Int, band: ParamBand, onEdit: ((ParamBand) -> P
                 }
             }
             Spacer(Modifier.weight(1f))
-            Switch(checked = band.enabled, onCheckedChange = { on -> onEdit { it.copy(enabled = on) } })
+            DepthSwitch(band.enabled, { on -> onEdit { it.copy(enabled = on) } })
             IconButton(onClick = onDelete) { Icon(Icons.Filled.Delete, "Delete band", tint = TextDim) }
         }
         LabeledSlider(

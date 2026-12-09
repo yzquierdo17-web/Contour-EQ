@@ -25,6 +25,23 @@ data class ParamBand(
 @Serializable
 data class CurvePoint(val freq: Double, val gainDb: Double)
 
+/**
+ * A headphone correction (AutoEQ) attached to one output device. It sits *under*
+ * whatever sound profile is playing, so "accurate headphones + your taste" stack.
+ */
+@Serializable
+data class Correction(
+    val name: String,
+    /** Who measured it, e.g. "oratory1990". */
+    val source: String = "",
+    val bands: List<ParamBand> = emptyList(),
+    val curve: List<CurvePoint> = emptyList(),
+    val preampDb: Double = 0.0,
+    val enabled: Boolean = true,
+    /** True when it was found automatically from the device's name. */
+    val auto: Boolean = false,
+)
+
 @Serializable
 data class EqProfile(
     val id: String,
@@ -103,4 +120,10 @@ data class AppState(
     /** App package -> profile id. Wins over device assignments while that app is open. */
     val appProfiles: Map<String, String> = emptyMap(),
     val perAppEnabled: Boolean = false,
+    /** Output device key -> headphone correction layered under the profile. */
+    val deviceCorrections: Map<String, Correction> = emptyMap(),
+    /** Look up and apply AutoEQ automatically when new Bluetooth headphones connect. */
+    val autoCorrection: Boolean = true,
+    /** Devices we already searched (found or not), so we don't keep retrying. */
+    val autoChecked: Set<String> = emptySet(),
 )
