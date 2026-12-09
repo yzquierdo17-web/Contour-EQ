@@ -14,11 +14,22 @@ jobs:
           distribution: temurin
           java-version: 17
       - uses: gradle/actions/setup-gradle@v4
-      - name: Unit tests
-        run: ./gradlew :app:testDebugUnitTest --stacktrace
-      - name: Build release APK
-        run: ./gradlew :app:assembleRelease --stacktrace
+      - name: Build, test
+        shell: bash
+        run: |
+          set -o pipefail
+          ./gradlew assembleRelease testDebugUnitTest --stacktrace 2>&1 | tee build.log
+      - name: Report compile errors
+        if: failure()
+        shell: bash
+        run: |
+          # Kotlin errors -> public annotations, readable without logging in
+          grep -E "^e: |error:|FAILED|What went wrong" -A2 build.log | head -60 | while IFS= read -r line; do
+            echo "::error::${line//$'\n'/ }"
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: ContourEQ-apk
-          path: app/build/outputs/apk/release/*.apk
+          path: |
+            app/build/outputs/apk/release/*.apk
+            wear/build/outputs/apk/release/*.apk

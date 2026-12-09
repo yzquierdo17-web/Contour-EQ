@@ -40,7 +40,48 @@ data class Correction(
     val enabled: Boolean = true,
     /** True when it was found automatically from the device's name. */
     val auto: Boolean = false,
+    /** Which "neutral" the correction aims for; see [Targets]. AutoEQ results are computed for Harman. */
+    val target: String = Targets.HARMAN,
+    /** Extra bass on top of the target, dB (low shelf at 105 Hz). */
+    val targetBass: Double = 0.0,
+    /** Tilt around 1 kHz, dB: + brighter, − warmer. */
+    val targetTilt: Double = 0.0,
 )
+
+/**
+ * Alternative targets expressed as the difference from Harman. Because an AutoEQ
+ * correction is (target − measurement), switching target is exactly adding
+ * (new target − Harman) on top.
+ */
+object Targets {
+    const val HARMAN = "harman"
+    val all = listOf(
+        HARMAN to "Harman",
+        "neutral" to "Neutral",
+        "warm" to "Warm",
+        "bright" to "Bright",
+        "bass" to "Bass lover",
+    )
+
+    fun label(id: String) = all.firstOrNull { it.first == id }?.second ?: "Harman"
+
+    fun bands(id: String, bass: Double, tilt: Double): List<ParamBand> {
+        val out = ArrayList<ParamBand>()
+        when (id) {
+            // Harman's bass shelf removed: roughly diffuse-field flat
+            "neutral" -> out += ParamBand(FilterType.LOW_SHELF, 105.0, -6.0, 0.7)
+            "warm" -> { out += ParamBand(FilterType.LOW_SHELF, 105.0, 2.0, 0.7); out += ParamBand(FilterType.HIGH_SHELF, 6000.0, -2.0, 0.7) }
+            "bright" -> { out += ParamBand(FilterType.LOW_SHELF, 105.0, -1.5, 0.7); out += ParamBand(FilterType.HIGH_SHELF, 5000.0, 2.0, 0.7) }
+            "bass" -> out += ParamBand(FilterType.LOW_SHELF, 105.0, 5.0, 0.7)
+        }
+        if (bass != 0.0) out += ParamBand(FilterType.LOW_SHELF, 105.0, bass, 0.7)
+        if (tilt != 0.0) {
+            out += ParamBand(FilterType.HIGH_SHELF, 1000.0, tilt, 0.4)
+            out += ParamBand(FilterType.LOW_SHELF, 1000.0, -tilt, 0.4)
+        }
+        return out
+    }
+}
 
 @Serializable
 data class EqProfile(
@@ -78,6 +119,8 @@ data class EqProfile(
     val hearingEnabled: Boolean = true,
     /** Set on built-in presets; editing one makes a user copy. */
     val builtIn: Boolean = false,
+    /** For copies made by editing a preset: the preset's id, so "reset to original" works. */
+    val basedOn: String? = null,
 ) {
     companion object {
         val GRAPHIC_FREQS = listOf(31.0, 62.0, 125.0, 250.0, 500.0, 1000.0, 2000.0, 4000.0, 8000.0, 16000.0)
@@ -126,4 +169,9 @@ data class AppState(
     val autoCorrection: Boolean = true,
     /** Devices we already searched (found or not), so we don't keep retrying. */
     val autoChecked: Set<String> = emptySet(),
+    val onboarded: Boolean = false,
+    /** "package|profileId" -> times you picked that profile right after using that app. */
+    val choiceCounts: Map<String, Int> = emptyMap(),
+    val dismissedSuggestions: Set<String> = emptySet(),
+    val smartSuggestions: Boolean = true,
 )

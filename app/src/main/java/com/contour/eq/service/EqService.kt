@@ -106,12 +106,15 @@ class EqService : Service() {
             this,
             isMapped = { pkg -> repo.state.value.appProfiles.containsKey(pkg) },
             onChange = { repo.onForegroundApp(it) },
+            onRaw = { repo.onLastApp(it) },
         )
         scope.launch {
-            repo.state.map { it.perAppEnabled && it.appProfiles.isNotEmpty() }.distinctUntilChanged().collectLatest { on ->
+            repo.state.map { (it.perAppEnabled && it.appProfiles.isNotEmpty()) || it.smartSuggestions }.distinctUntilChanged().collectLatest { on ->
                 if (on) appTracker.start() else appTracker.stop()
             }
         }
+
+        scope.launch { repo.sleepUntil.collect { runSleep(it) } }
 
         // AutoEQ: when new Bluetooth headphones connect, find and apply their correction
         val catalog = AutoEqCatalog(this)
@@ -136,14 +139,21 @@ class EqService : Service() {
 
         // Re-apply on profile edit, route/app/volume change, or A/B bypass
         scope.launch {
-            combine(repo.state, repo.currentDevice, repo.volume, repo.foregroundApp, repo.bypass) { s, device, vol, app, bypass ->
-                Applied(repo.effectiveProfile(s, device, app), vol, s.enabled && !bypass, s.enabled, device.name, app)
+            combine(
+                combine(repo.state, repo.currentDevice, repo.volume, repo.foregroundApp, repo.bypass) { s, device, vol, app, bypass ->
+                    Applied(repo.effectiveProfile(s, device, app), vol, s.enabled && !bypass, s.enabled, device.name, app)
+                },
+                repo.sleepUntil,
+            ) { a, sleep ->
+                // While the sleep timer runs: gentle loudness + leveler so quiet listening stays clear
+                if (sleep != null) a.copy(profile = a.profile.copy(loudness = true, leveler = true, levelerStrength = maxOf(0.6, a.profile.levelerStrength))) else a
             }.distinctUntilChanged().collectLatest { a ->
                 engine.apply(a.profile, a.volume, a.processing)
                 val where = a.app?.let { ForegroundAppTracker.labelOf(this@EqService, it) } ?: a.deviceName
                 updateNotification(if (a.enabled) "$where · ${a.profile.name}" else "Paused")
                 ContourWidget.updateAll(this@EqService)
                 ContourTile.refresh(this@EqService)
+                WearBridge.push(this@EqService, a.enabled, a.profile.name, where)
             }
         }
     }
@@ -153,8 +163,48 @@ class EqService : Service() {
         val enabled: Boolean, val deviceName: String, val app: String?,
     )
 
+    // ---- sleep timer: fade the media volume over the last part, then pause playback ----
+
+    private var sleepJob: kotlinx.coroutines.Job? = null
+    private var volumeBeforeSleep = -1
+
+    private fun runSleep(until: Long?) {
+        sleepJob?.cancel()
+        if (until == null) return
+        sleepJob = scope.launch {
+            val fadeMs = minOf(5 * 60_000L, (until - System.currentTimeMillis()) / 3)
+            kotlinx.coroutines.delay((until - fadeMs - System.currentTimeMillis()).coerceAtLeast(0))
+            volumeBeforeSleep = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
+            val steps = volumeBeforeSleep.coerceAtLeast(1)
+            for (i in 1..steps) {
+                kotlinx.coroutines.delay(fadeMs / steps)
+                audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, (volumeBeforeSleep - i).coerceAtLeast(0), 0)
+            }
+            pauseOtherPlayers()
+            kotlinx.coroutines.delay(1500)
+            audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, volumeBeforeSleep, 0)
+            volumeBeforeSleep = -1
+            repo.cancelSleep()
+        }
+    }
+
+    /** Asking for audio focus makes music and video apps pause themselves. */
+    private fun pauseOtherPlayers() {
+        val req = android.media.AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+            .setAudioAttributes(
+                android.media.AudioAttributes.Builder()
+                    .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
+                    .setContentType(android.media.AudioAttributes.CONTENT_TYPE_MUSIC)
+                    .build()
+            ).build()
+        audioManager.requestAudioFocus(req)
+        handler.postDelayed({ audioManager.abandonAudioFocusRequest(req) }, 3000)
+    }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
+            ACTION_NEXT -> repo.cycleProfile(1)
+            ACTION_PREV -> repo.cycleProfile(-1)
             ACTION_SESSION -> IntentCompat.getParcelableExtra(intent, EXTRA_FORWARDED, Intent::class.java)?.let { handleSessionIntent(it) }
             ACTION_TOGGLE -> repo.setEnabled(!repo.state.value.enabled)
         }
@@ -214,9 +264,16 @@ class EqService : Service() {
             .setContentIntent(open)
             .setOngoing(true)
             .setSilent(true)
+            .addAction(0, "◀ Preset", serviceIntent(ACTION_PREV, 2))
             .addAction(0, if (enabled) "Pause EQ" else "Resume EQ", toggle)
+            .addAction(0, "Preset ▶", serviceIntent(ACTION_NEXT, 3))
             .build()
     }
+
+    private fun serviceIntent(action: String, code: Int) = PendingIntent.getService(
+        this, code, Intent(this, EqService::class.java).setAction(action),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
 
     private fun updateNotification(text: String) {
         getSystemService(NotificationManager::class.java).notify(NOTIF_ID, buildNotification(text))
@@ -227,6 +284,7 @@ class EqService : Service() {
         scope.cancel()
         try { unregisterReceiver(sessionReceiver) } catch (_: Exception) {}
         contentResolver.unregisterContentObserver(volumeObserver)
+        if (volumeBeforeSleep >= 0) audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, volumeBeforeSleep, 0)
         monitor.stop()
         if (::appTracker.isInitialized) appTracker.stop()
         engine.releaseAll()
@@ -242,6 +300,8 @@ class EqService : Service() {
         private const val NOTIF_ID = 42
         const val ACTION_SESSION = "com.contour.eq.SESSION"
         const val ACTION_TOGGLE = "com.contour.eq.TOGGLE"
+        const val ACTION_NEXT = "com.contour.eq.NEXT"
+        const val ACTION_PREV = "com.contour.eq.PREV"
         const val EXTRA_FORWARDED = "forwarded"
 
         @Volatile var running = false

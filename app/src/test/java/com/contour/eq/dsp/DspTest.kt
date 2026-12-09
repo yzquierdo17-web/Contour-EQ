@@ -140,4 +140,24 @@ class DspTest {
         assertEquals(-2.0, merged.preampDb, 1e-9)
         assertEquals(1, com.contour.eq.data.Repository.withCorrection(p, c.copy(enabled = false)).paramBands.size)
     }
+
+    @Test fun shareLinkRoundTrips() {
+        val src = Presets.all.first { it.id == Presets.SALNOTES_ZERO_ID }.copy(name = "Mine", bassBoostDb = 3.0)
+        val link = com.contour.eq.data.Repository.encodeShare(src)
+        assertTrue(link.startsWith("contoureq://profile/"))
+        assertTrue("link too long for a QR code: ${link.length}", link.length < 1500)
+        val back = com.contour.eq.data.Repository.decodeShare(link)
+        assertEquals("Mine", back.name)
+        assertEquals(src.paramBands, back.paramBands)
+        assertEquals(3.0, back.bassBoostDb, 1e-9)
+        assertTrue(back.id != src.id)
+    }
+
+    @Test fun neutralTargetRemovesBass() {
+        val c = com.contour.eq.data.Correction("c", target = "neutral")
+        val p = com.contour.eq.data.Repository.withCorrection(EqProfile("p", "p", autoPreamp = false), c)
+        val res = CurveBuilder.build(p)
+        assertTrue(res.bandGainsL[0] < -5f)
+        assertTrue(abs(res.bandGainsL[CurveBuilder.bandCenters.indexOfFirst { it > 3000 }]) < 0.5f)
+    }
 }

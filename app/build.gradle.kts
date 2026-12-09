@@ -18,12 +18,23 @@ android {
         versionName = "1.0"
     }
 
+    // One permanent key (committed on purpose: personal sideloaded app) so every new
+    // build installs as an update instead of conflicting with the last one.
+    signingConfigs {
+        create("contour") {
+            storeFile = rootProject.file("keystore/contour.jks")
+            storePassword = "contoureq"
+            keyAlias = "contour"
+            keyPassword = "contoureq"
+        }
+    }
+
     buildTypes {
+        debug { signingConfig = signingConfigs.getByName("contour") }
         release {
             isMinifyEnabled = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            // Signed with the debug key so the CI-built release APK installs directly.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("contour")
         }
     }
     compileOptions {
@@ -52,6 +63,11 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+    // QR codes for sharing profiles
+    implementation("com.google.zxing:core:3.5.3")
+    implementation("com.journeyapps:zxing-android-embedded:4.3.0") { isTransitive = false }
+    // Wear OS bridge (no-op on phones without a paired watch)
+    implementation("com.google.android.gms:play-services-wearable:18.2.0")
 
     testImplementation("junit:junit:4.13.2")
 }

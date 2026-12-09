@@ -17,6 +17,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Headphones
+import androidx.compose.material.icons.filled.QrCode2
+import com.journeyapps.barcodescanner.ScanContract
+import com.journeyapps.barcodescanner.ScanOptions
 import androidx.compose.material.icons.filled.FileOpen
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
@@ -42,6 +45,9 @@ fun ProfilesScreen(repo: Repository, state: AppState, active: EqProfile, device:
     var importName by remember { mutableStateOf("") }
     var renaming by remember { mutableStateOf<EqProfile?>(null) }
     var searching by remember { mutableStateOf(false) }
+    var sharing by remember { mutableStateOf<EqProfile?>(null) }
+    var importShared by remember { mutableStateOf<String?>(null) }
+    val scanLauncher = rememberLauncherForActivityResult(ScanContract()) { r -> r.contents?.let { importShared = it } }
     var backupMsg by remember { mutableStateOf<String?>(null) }
 
     val backupLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
@@ -104,6 +110,29 @@ fun ProfilesScreen(repo: Repository, state: AppState, active: EqProfile, device:
             }
         }
         item {
+            SectionCard {
+                IconTitle(Icons.Filled.QrCode2, "Shared profiles")
+                Text(
+                    "Got a profile from a friend? Scan their QR code or paste the link. To share yours, use ⋮ → Share on any profile.",
+                    color = TextDim, style = MaterialTheme.typography.bodySmall,
+                )
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = {
+                        scanLauncher.launch(
+                            ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE)
+                                .setPrompt("Scan a Contour EQ code").setBeepEnabled(false).setOrientationLocked(true)
+                        )
+                    }, Modifier.weight(1f)) { Text("Scan QR") }
+                    OutlinedButton(onClick = {
+                        val clip = (context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager)
+                            .primaryClip?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty()
+                        importShared = clip
+                    }, Modifier.weight(1f)) { Text("Paste link") }
+                }
+            }
+        }
+        item {
             Text(
                 "Tap a profile to use it on ${device.name}",
                 color = TextDim, style = MaterialTheme.typography.bodySmall,
@@ -117,6 +146,7 @@ fun ProfilesScreen(repo: Repository, state: AppState, active: EqProfile, device:
                 onDuplicate = { repo.duplicate(p.id) },
                 onRename = { renaming = p },
                 onDelete = { repo.delete(p.id) },
+                onShareLink = { sharing = p },
                 onShare = {
                     val send = Intent(Intent.ACTION_SEND).setType("text/plain")
                         .putExtra(Intent.EXTRA_SUBJECT, "${p.name} ParametricEQ")
@@ -144,6 +174,9 @@ fun ProfilesScreen(repo: Repository, state: AppState, active: EqProfile, device:
         )
     }
 
+    sharing?.let { ShareProfileDialog(it) { sharing = null } }
+    importShared?.let { ImportSharedDialog(it, repo) { importShared = null } }
+
     if (searching) {
         AutoEqSearchDialog(
             initialQuery = device.name.takeIf { device.kind == com.contour.eq.data.OutputKind.BLUETOOTH }.orEmpty(),
@@ -168,6 +201,7 @@ fun ProfilesScreen(repo: Repository, state: AppState, active: EqProfile, device:
 private fun ProfileRow(
     p: EqProfile, isActive: Boolean,
     onUse: () -> Unit, onDuplicate: () -> Unit, onRename: () -> Unit, onDelete: () -> Unit, onShare: () -> Unit,
+    onShareLink: () -> Unit,
 ) {
     var menu by remember { mutableStateOf(false) }
     Box(
@@ -188,6 +222,7 @@ private fun ProfileRow(
             Box {
                 IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "More") }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    DropdownMenuItem(text = { Text("Share (QR / link)") }, onClick = { menu = false; onShareLink() })
                     DropdownMenuItem(text = { Text("Duplicate") }, onClick = { menu = false; onDuplicate() })
                     DropdownMenuItem(text = { Text("Export (Equalizer APO)") }, onClick = { menu = false; onShare() })
                     if (!p.builtIn) {

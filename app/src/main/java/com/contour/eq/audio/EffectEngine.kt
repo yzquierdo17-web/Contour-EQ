@@ -3,6 +3,7 @@ package com.contour.eq.audio
 import android.media.audiofx.DynamicsProcessing
 import android.media.audiofx.Virtualizer
 import android.os.Handler
+import android.os.HandlerThread
 import android.os.Looper
 import android.util.Log
 import com.contour.eq.data.EqProfile
@@ -36,6 +37,12 @@ class EffectEngine(private val repo: Repository) {
     private var lastVolume = 1.0
     private var lastEnabled = true
 
+    /** Curve currently loaded in the processors (mid-glide values included). */
+    private var shown: CurveBuilder.Result? = null
+    private val rampThread = HandlerThread("ContourGlide").apply { start() }
+    private val ramp = Handler(rampThread.looper)
+    private var rampToken = 0
+
     @Synchronized
     fun attach(session: Int, owner: String): Boolean {
         if (session < 0 || chains.containsKey(session)) return chains.containsKey(session)
@@ -44,7 +51,7 @@ class EffectEngine(private val repo: Repository) {
             val virt = createVirtualizer(session)
             val chain = Chain(session, owner, dp, virt)
             chains[session] = chain
-            lastProfile?.let { applyTo(chain, it, lastVolume, lastEnabled) }
+            lastProfile?.let { applyTo(chain, it, lastEnabled, shown ?: CurveBuilder.build(it, lastVolume)) }
             publish()
             true
         } catch (e: Throwable) {
@@ -65,17 +72,60 @@ class EffectEngine(private val repo: Repository) {
     @Synchronized
     fun isAttached(session: Int) = chains.containsKey(session)
 
-    /** Push a profile to every attached session. Cheap enough to call on every slider move. */
+    /**
+     * Push a profile to every attached session. Small changes (a slider drag) apply
+     * instantly; big jumps (new device, new preset, AutoEQ on/off) glide over ~250 ms
+     * so there's no audible step or click.
+     */
     @Synchronized
     fun apply(profile: EqProfile, volumeFraction: Double, enabled: Boolean) {
         lastProfile = profile
         lastVolume = volumeFraction
         lastEnabled = enabled
-        chains.values.forEach { applyTo(it, profile, volumeFraction, enabled) }
+        val target = CurveBuilder.build(profile, volumeFraction)
+        val from = shown
+        val token = ++rampToken
+        ramp.removeCallbacksAndMessages(null)
+        if (enabled && from != null && isBigJump(from, target)) {
+            for (step in 1..GLIDE_STEPS) {
+                ramp.postDelayed({ glideStep(token, profile, from, target, step) }, (step - 1) * GLIDE_STEP_MS)
+            }
+        } else {
+            shown = target
+            chains.values.forEach { applyTo(it, profile, enabled, target) }
+        }
     }
 
     @Synchronized
+    private fun glideStep(token: Int, profile: EqProfile, from: CurveBuilder.Result, to: CurveBuilder.Result, step: Int) {
+        if (token != rampToken) return
+        val t = step.toFloat() / GLIDE_STEPS
+        val e = t * t * (3 - 2 * t) // smoothstep
+        val c = if (step == GLIDE_STEPS) to else lerp(from, to, e)
+        shown = c
+        chains.values.forEach { applyTo(it, profile, true, c) }
+    }
+
+    private fun isBigJump(a: CurveBuilder.Result, b: CurveBuilder.Result): Boolean {
+        if (kotlin.math.abs(a.preampDb - b.preampDb) > 1.5f) return true
+        for (i in a.bandGainsL.indices) {
+            if (kotlin.math.abs(a.bandGainsL[i] - b.bandGainsL[i]) > 1.5f) return true
+            if (kotlin.math.abs(a.bandGainsR[i] - b.bandGainsR[i]) > 1.5f) return true
+        }
+        return false
+    }
+
+    private fun lerp(a: CurveBuilder.Result, b: CurveBuilder.Result, t: Float) = CurveBuilder.Result(
+        FloatArray(a.bandGainsL.size) { a.bandGainsL[it] + (b.bandGainsL[it] - a.bandGainsL[it]) * t },
+        FloatArray(a.bandGainsR.size) { a.bandGainsR[it] + (b.bandGainsR[it] - a.bandGainsR[it]) * t },
+        a.preampDb + (b.preampDb - a.preampDb) * t,
+        b.peakDb,
+    )
+
+    @Synchronized
     fun releaseAll() {
+        ramp.removeCallbacksAndMessages(null)
+        rampThread.quitSafely()
         chains.values.forEach { releaseChain(it) }
         chains.clear()
         publish()
@@ -127,7 +177,7 @@ class EffectEngine(private val repo: Repository) {
             releaseChain(chain)
             chain.dp = createProcessor(session)
             chain.virtualizer = createVirtualizer(session)
-            lastProfile?.let { applyTo(chain, it, lastVolume, lastEnabled) }
+            lastProfile?.let { applyTo(chain, it, lastEnabled, shown ?: CurveBuilder.build(it, lastVolume)) }
         } catch (e: Throwable) {
             Log.w(TAG, "reclaim($session) failed", e)
             chains.remove(session)
@@ -135,7 +185,7 @@ class EffectEngine(private val repo: Repository) {
         }
     }
 
-    private fun applyTo(chain: Chain, profile: EqProfile, volume: Double, enabled: Boolean) {
+    private fun applyTo(chain: Chain, profile: EqProfile, enabled: Boolean, curve: CurveBuilder.Result) {
         val dp = chain.dp
         try {
             if (!enabled) {
@@ -143,7 +193,6 @@ class EffectEngine(private val repo: Repository) {
                 chain.virtualizer?.setEnabled(false)
                 return
             }
-            val curve = CurveBuilder.build(profile, volume)
 
             // 1) Preamp + balance
             val (leftTrim, rightTrim) = balanceTrims(profile.balance)
@@ -248,6 +297,8 @@ class EffectEngine(private val repo: Repository) {
         const val GLOBAL_SESSION = 0
         private const val CHANNELS = 2
         private const val MBC_BANDS = 2
+        private const val GLIDE_STEPS = 9
+        private const val GLIDE_STEP_MS = 28L
         private const val MBC_SPLIT_HZ = 160f
         private const val PRIORITY = Int.MAX_VALUE
     }

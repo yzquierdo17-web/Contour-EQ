@@ -1,6 +1,10 @@
 package com.contour.eq.ui
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.filled.Bedtime
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.VolumeUp
@@ -31,7 +35,41 @@ fun EffectsScreen(repo: Repository, profile: EqProfile, state: AppState, status:
     var hearingTest by remember { mutableStateOf(false) }
     if (hearingTest) HearingTestDialog(repo) { hearingTest = false }
 
+    val sleepUntil by repo.sleepUntil.collectAsStateWithLifecycle()
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(sleepUntil) {
+        while (sleepUntil != null) { now = System.currentTimeMillis(); kotlinx.coroutines.delay(1000) }
+    }
+
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item {
+            SectionCard {
+                IconTitle(Icons.Filled.Bedtime, "Sleep timer")
+                val until = sleepUntil
+                if (until != null) {
+                    val left = ((until - now) / 1000).coerceAtLeast(0)
+                    Text(
+                        String.format(Locale.US, "%d:%02d left", left / 60, left % 60),
+                        style = MaterialTheme.typography.headlineSmall, color = Accent,
+                    )
+                    Text(
+                        "Night mode is on (loudness + leveler). Volume fades out near the end, then playback pauses.",
+                        color = TextDim, style = MaterialTheme.typography.bodySmall,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    DepthChip("Cancel", false, onClick = { repo.cancelSleep() })
+                } else {
+                    Text("Fade out and pause after:", color = TextDim, style = MaterialTheme.typography.bodySmall)
+                    Spacer(Modifier.height(8.dp))
+                    Row(
+                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        listOf(15, 30, 45, 60, 90).forEach { m -> DepthChip("$m min", false, onClick = { repo.startSleep(m) }) }
+                    }
+                }
+            }
+        }
         item {
             SectionCard {
                 IconTitle(Icons.Filled.VolumeUp, "Gain")
@@ -40,7 +78,8 @@ fun EffectsScreen(repo: Repository, profile: EqProfile, state: AppState, status:
                     profile.autoPreamp,
                 ) { on -> edit { it.copy(autoPreamp = on) } }
                 LabeledSlider("Preamp", profile.preampDb, fmtDb(profile.preampDb), -15.0..6.0,
-                    onChange = { v -> edit { it.copy(preampDb = r1(v)) } })
+                    onChange = { v -> edit { it.copy(preampDb = r1(v)) } },
+                    exact = Exact(profile.preampDb, -15.0, 6.0, "dB") { v -> edit { it.copy(preampDb = r1(v)) } })
                 val b = profile.balance
                 LabeledSlider(
                     "Balance", b,
@@ -54,9 +93,11 @@ fun EffectsScreen(repo: Repository, profile: EqProfile, state: AppState, status:
             SectionCard {
                 IconTitle(Icons.Filled.Tune, "Tone")
                 LabeledSlider("Bass boost", profile.bassBoostDb, fmtDb(profile.bassBoostDb), 0.0..12.0,
-                    onChange = { v -> edit { it.copy(bassBoostDb = r1(v)) } })
+                    onChange = { v -> edit { it.copy(bassBoostDb = r1(v)) } },
+                    exact = Exact(profile.bassBoostDb, 0.0, 12.0, "dB") { v -> edit { it.copy(bassBoostDb = r1(v)) } })
                 LabeledSlider("Treble", profile.trebleDb, fmtDb(profile.trebleDb), -8.0..8.0,
-                    onChange = { v -> edit { it.copy(trebleDb = r1(v)) } })
+                    onChange = { v -> edit { it.copy(trebleDb = r1(v)) } },
+                    exact = Exact(profile.trebleDb, -8.0, 8.0, "dB") { v -> edit { it.copy(trebleDb = r1(v)) } })
                 LabeledSlider(
                     "Bass enhancer", profile.bassEnhancer,
                     if (profile.bassEnhancer < 0.01) "Off" else "${(profile.bassEnhancer * 100).roundToInt()}%",
@@ -134,6 +175,7 @@ fun EffectsScreen(repo: Repository, profile: EqProfile, state: AppState, status:
                     -18.0..0.0,
                     onChange = { v -> edit { it.copy(limiterThresholdDb = r1(v)) } },
                     enabled = profile.limiterEnabled,
+                    exact = Exact(profile.limiterThresholdDb, -18.0, 0.0, "dB") { v -> edit { it.copy(limiterThresholdDb = r1(v)) } },
                 )
             }
         }

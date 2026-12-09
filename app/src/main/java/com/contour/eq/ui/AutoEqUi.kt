@@ -1,6 +1,8 @@
 package com.contour.eq.ui
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -20,6 +22,8 @@ import com.contour.eq.data.Correction
 import com.contour.eq.data.OutputDevice
 import com.contour.eq.data.OutputKind
 import com.contour.eq.data.Repository
+import com.contour.eq.data.Targets
+import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
 /**
@@ -50,6 +54,27 @@ fun CorrectionCard(repo: Repository, device: OutputDevice, correction: Correctio
                     "Flattens your headphones' own colouring. Your profile plays on top.",
                     color = TextDim, style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.padding(top = 4.dp),
+                )
+                Spacer(Modifier.height(12.dp))
+                Text("Target sound", style = MaterialTheme.typography.bodyMedium)
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Targets.all.forEach { (id, label) ->
+                        DepthChip(label, correction.target == id, onClick = { repo.updateCorrection(device.key) { it.copy(target = id) } })
+                    }
+                }
+                LabeledSlider(
+                    "Bass on top", correction.targetBass, fmtDb(correction.targetBass), -6.0..8.0,
+                    onChange = { v -> repo.updateCorrection(device.key) { it.copy(targetBass = (v * 2).roundToInt() / 2.0) } },
+                    exact = Exact(correction.targetBass, -6.0, 8.0, "dB") { v -> repo.updateCorrection(device.key) { it.copy(targetBass = v) } },
+                )
+                LabeledSlider(
+                    "Tilt (warm ↔ bright)", correction.targetTilt,
+                    when { correction.targetTilt > 0.05 -> "Brighter ${fmtDb(correction.targetTilt)}"; correction.targetTilt < -0.05 -> "Warmer ${fmtDb(correction.targetTilt)}"; else -> "Even" },
+                    -3.0..3.0,
+                    onChange = { v -> repo.updateCorrection(device.key) { it.copy(targetTilt = (v * 4).roundToInt() / 4.0) } },
                 )
             }
             device.kind == OutputKind.BLUETOOTH && autoOn && !autoChecked -> Row(verticalAlignment = Alignment.CenterVertically) {

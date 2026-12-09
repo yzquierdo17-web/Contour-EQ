@@ -7,7 +7,11 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.automirrored.filled.Redo
+import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Apps
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.SettingsBackupRestore
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
@@ -17,6 +21,7 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -55,11 +60,13 @@ fun EqScreen(
     val spectrum by rememberSpectrum(showSpectrum)
     val bypassed by repo.bypass.collectAsStateWithLifecycle()
 
-    LazyColumn(
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        item {
+    val history by repo.history.collectAsStateWithLifecycle()
+    val (canUndo, canRedo) = history
+    val original = repo.originalOf(profile)
+    var moreMenu by remember { mutableStateOf(false) }
+    val suggestion = repo.suggestion(state)
+
+    val header: @Composable () -> Unit = {
             SectionCard {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(if (appLabel != null) Icons.Filled.Apps else kindIcon(device.kind), null, tint = Accent)
@@ -135,24 +142,74 @@ fun EqScreen(
                     color = TextDim, style = MaterialTheme.typography.bodySmall,
                 )
             }
-        }
-        item {
-            CorrectionCard(repo, device, correction, device.key in state.autoChecked, state.autoCorrection)
-        }
-        item {
+    }
+    val toolbar: @Composable () -> Unit = {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 DepthChip("Graphic", tab == 0, onClick = { tab = 0 })
-                DepthChip("Parametric (${profile.paramBands.size})", tab == 1, onClick = { tab = 1 })
+                DepthChip("Parametric", tab == 1, onClick = { tab = 1 })
                 Spacer(Modifier.weight(1f))
-                IconButton(onClick = {
-                    repo.editActive {
-                        if (tab == 0) it.copy(graphicGains = List(EqProfile.GRAPHIC_FREQS.size) { 0.0 })
-                        else it.copy(paramBands = emptyList(), customCurve = emptyList())
+                IconButton(onClick = { repo.undo() }, enabled = canUndo, modifier = Modifier.size(40.dp)) {
+                    Icon(Icons.AutoMirrored.Filled.Undo, "Undo", tint = if (canUndo) Accent else TextDim.copy(alpha = 0.4f))
+                }
+                IconButton(onClick = { repo.redo() }, enabled = canRedo, modifier = Modifier.size(40.dp)) {
+                    Icon(Icons.AutoMirrored.Filled.Redo, "Redo", tint = if (canRedo) Accent else TextDim.copy(alpha = 0.4f))
+                }
+                Box {
+                    IconButton(onClick = { moreMenu = true }, modifier = Modifier.size(40.dp)) {
+                        Icon(Icons.Filled.MoreVert, "More", tint = TextDim)
                     }
-                }) { Icon(Icons.Filled.Refresh, "Reset", tint = TextDim) }
+                    DropdownMenu(expanded = moreMenu, onDismissRequest = { moreMenu = false }) {
+                        if (original != null) {
+                            DropdownMenuItem(
+                                text = { Text("Restore ${original.name}") },
+                                leadingIcon = { Icon(Icons.Filled.SettingsBackupRestore, null) },
+                                onClick = { moreMenu = false; repo.resetActiveToOriginal() },
+                            )
+                        }
+                        DropdownMenuItem(
+                            text = { Text(if (tab == 0) "Zero all faders" else "Remove all bands") },
+                            leadingIcon = { Icon(Icons.Filled.Refresh, null) },
+                            onClick = {
+                                moreMenu = false
+                                repo.editActive {
+                                    if (tab == 0) it.copy(graphicGains = List(EqProfile.GRAPHIC_FREQS.size) { 0.0 })
+                                    else it.copy(paramBands = emptyList(), customCurve = emptyList())
+                                }
+                            },
+                        )
+                    }
+                }
+            }
+    }
+
+    BoxWithConstraints {
+        val wide = maxWidth >= 600.dp
+        LazyColumn(
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            if (suggestion != null) {
+                item { SuggestionCard(repo, suggestion.first, suggestion.second, profiles) }
+            }
+            if (wide && tab == 0) {
+                // Tablets / landscape: graph and faders side by side
+                item {
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Box(Modifier.weight(1.15f)) { header() }
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            toolbar()
+                            GraphicFadersCard(repo, profile)
+                        }
+                    }
+                }
+                item { CorrectionCard(repo, device, correction, device.key in state.autoChecked, state.autoCorrection) }
+            } else {
+                item { header() }
+                item { CorrectionCard(repo, device, correction, device.key in state.autoChecked, state.autoCorrection) }
+                item { toolbar() }
+                if (tab == 0) item { GraphicFadersCard(repo, profile) } else parametricSection(repo, profile)
             }
         }
-        if (tab == 0) graphicSection(repo, profile) else parametricSection(repo, profile)
     }
 
     if (picking) {
@@ -171,8 +228,9 @@ fun EqScreen(
     }
 }
 
-private fun LazyListScope.graphicSection(repo: Repository, profile: EqProfile) {
-    item {
+@Composable
+private fun GraphicFadersCard(repo: Repository, profile: EqProfile) {
+    run {
         SectionCard {
             Row(Modifier.fillMaxWidth()) {
                 EqProfile.GRAPHIC_FREQS.indices.forEach { i ->
@@ -193,6 +251,22 @@ private fun LazyListScope.graphicSection(repo: Repository, profile: EqProfile) {
             }
             Spacer(Modifier.height(8.dp))
             Text("Drag to adjust · double-tap a fader to zero it", color = TextDim, style = MaterialTheme.typography.bodySmall)
+        }
+    }
+}
+
+@Composable
+private fun SuggestionCard(repo: Repository, pkg: String, profileId: String, profiles: List<EqProfile>) {
+    val context = LocalContext.current
+    val app = remember(pkg) { com.contour.eq.audio.ForegroundAppTracker.labelOf(context, pkg) }
+    val name = profiles.firstOrNull { it.id == profileId }?.name ?: return
+    SectionCard {
+        IconTitle(Icons.Filled.AutoAwesome, "Suggestion")
+        Text("You often pick $name after using $app. Switch to it automatically whenever $app is open?")
+        Spacer(Modifier.height(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            DepthChip("Yes, automatic", false, onClick = { repo.acceptSuggestion(pkg, profileId) })
+            DepthChip("No thanks", false, onClick = { repo.dismissSuggestion(pkg, profileId) })
         }
     }
 }
@@ -265,15 +339,18 @@ private fun ParamBandCard(index: Int, band: ParamBand, onEdit: ((ParamBand) -> P
                 val rounded = if (f < 100) (f * 10).roundToInt() / 10.0 else f.roundToInt().toDouble()
                 onEdit { it.copy(freq = rounded) }
             },
+            exact = Exact(band.freq, 20.0, 20000.0, "Hz") { f -> onEdit { it.copy(freq = (f * 10).roundToInt() / 10.0) } },
         )
         LabeledSlider(
             "Gain", band.gainDb, fmtDb(band.gainDb), -15.0..15.0,
             onChange = { g -> onEdit { it.copy(gainDb = (g * 10).roundToInt() / 10.0) } },
             enabled = band.type.usesGain,
+            exact = Exact(band.gainDb, -15.0, 15.0, "dB") { g -> onEdit { it.copy(gainDb = (g * 10).roundToInt() / 10.0) } },
         )
         LabeledSlider(
             "Q (width)", ln(band.q / Q_MIN) / ln(Q_RATIO), String.format(Locale.US, "%.2f", band.q), 0.0..1.0,
             onChange = { t -> onEdit { it.copy(q = (Q_MIN * Q_RATIO.pow(t) * 100).roundToInt() / 100.0) } },
+            exact = Exact(band.q, 0.1, 20.0, "Q") { q -> onEdit { it.copy(q = (q * 100).roundToInt() / 100.0) } },
         )
     }
 }

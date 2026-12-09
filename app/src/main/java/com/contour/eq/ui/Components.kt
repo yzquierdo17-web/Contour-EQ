@@ -38,9 +38,18 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -101,11 +110,28 @@ fun CurveGraph(
     onAddBand: (freq: Double, gainDb: Double) -> Unit = { _, _ -> },
     correction: Correction? = null,
 ) {
-    val pts = CurveBuilder.displayCurve(Repository.withCorrection(profile, correction), 160, volume, withPreamp = false)
+    val target = CurveBuilder.displayCurve(Repository.withCorrection(profile, correction), 160, volume, withPreamp = false)
+    var shownPts by remember { mutableStateOf(target) }
+    // Big jumps (switching preset/device) glide like the audio does; slider drags stay instant.
+    LaunchedEffect(target) {
+        val from = shownPts
+        val jump = if (from.size == target.size) from.indices.maxOfOrNull { kotlin.math.abs(from[it].second - target[it].second) } ?: 0.0 else 0.0
+        if (jump < 1.5) {
+            shownPts = target
+        } else {
+            animate(0f, 1f, animationSpec = tween(280, easing = FastOutSlowInEasing)) { v, _ ->
+                shownPts = from.mapIndexed { i, p -> p.first to p.second + (target[i].second - p.second) * v }
+            }
+        }
+    }
+    val pts = shownPts
     val corrPts = remember(correction) {
         correction?.takeIf { it.enabled }?.let {
             CurveBuilder.displayCurve(
-                EqProfile("c", "c", paramBands = it.bands, customCurve = it.curve, autoPreamp = false), 120, withPreamp = false,
+                EqProfile(
+                    "c", "c", paramBands = it.bands + com.contour.eq.data.Targets.bands(it.target, it.targetBass, it.targetTilt),
+                    customCurve = it.curve, autoPreamp = false,
+                ), 120, withPreamp = false,
             )
         }
     }
@@ -221,8 +247,13 @@ fun VerticalFader(
 ) {
     val span = range.endInclusive - range.start
     val latestOnChange by rememberUpdatedState(onChange)
+    var typing by remember { mutableStateOf(false) }
+    if (typing) ExactDialog("$label Hz", Exact(value, range.start, range.endInclusive, "dB") { onChange((it * 10).roundToInt() / 10.0) }) { typing = false }
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(String.format(Locale.US, "%+.1f", value), fontSize = 10.sp, color = if (value == 0.0) TextDim else Accent)
+        Text(
+            String.format(Locale.US, "%+.1f", value), fontSize = 10.sp, color = if (value == 0.0) TextDim else Accent,
+            modifier = Modifier.clickable { typing = true }.padding(2.dp),
+        )
         Spacer(Modifier.height(6.dp))
         Box(
             Modifier
@@ -279,6 +310,43 @@ fun VerticalFader(
     }
 }
 
+/** Lets a value be typed exactly. [set] receives the typed number in [unit]s, already clamped. */
+data class Exact(val current: Double, val min: Double, val max: Double, val unit: String, val set: (Double) -> Unit)
+
+/** Small dialog to type a number. */
+@Composable
+fun ExactDialog(title: String, exact: Exact, onDismiss: () -> Unit) {
+    var text by remember { mutableStateOf(String.format(Locale.US, "%.2f", exact.current).trimEnd('0').trimEnd('.')) }
+    var error by remember { mutableStateOf<String?>(null) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column {
+                OutlinedTextField(
+                    text, { text = it; error = null }, singleLine = true,
+                    suffix = { Text(exact.unit) },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                )
+                Text(
+                    error ?: "From ${fmtPlain(exact.min)} to ${fmtPlain(exact.max)} ${exact.unit}",
+                    color = if (error != null) MaterialTheme.colorScheme.error else TextDim,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                val v = text.replace(',', '.').toDoubleOrNull()
+                if (v == null) error = "Enter a number" else { exact.set(v.coerceIn(exact.min, exact.max)); onDismiss() }
+            }) { Text("Set") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+private fun fmtPlain(v: Double) = String.format(Locale.US, "%.2f", v).trimEnd('0').trimEnd('.')
+
 @Composable
 fun LabeledSlider(
     title: String,
@@ -288,11 +356,20 @@ fun LabeledSlider(
     onChange: (Double) -> Unit,
     enabled: Boolean = true,
     steps: Int = 0,
+    exact: Exact? = null,
 ) {
+    var typing by remember { mutableStateOf(false) }
+    if (typing && exact != null) ExactDialog(title, exact) { typing = false }
     Column(Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(title, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-            Text(valueText, color = if (enabled) Accent else TextDim, style = MaterialTheme.typography.bodyMedium)
+            Text(
+                valueText,
+                color = if (enabled) Accent else TextDim,
+                style = MaterialTheme.typography.bodyMedium,
+                textDecoration = if (exact != null && enabled) TextDecoration.Underline else null,
+                modifier = if (exact != null && enabled) Modifier.clickable { typing = true }.padding(4.dp) else Modifier,
+            )
         }
         DepthSlider(
             value = value.toFloat(),

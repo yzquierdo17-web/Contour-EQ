@@ -114,6 +114,7 @@ class Repository private constructor(context: Context) {
     fun editActive(transform: (EqProfile) -> EqProfile) {
         val device = _currentDevice.value
         val app = _foregroundApp.value
+        snapshotForUndo()
         _state.update { s ->
             val current = activeProfile(s, device, app)
             if (current.builtIn) {
@@ -122,6 +123,7 @@ class Repository private constructor(context: Context) {
                     id = UUID.randomUUID().toString(),
                     name = "${current.name} – ${appKey?.substringAfterLast('.') ?: device.name}",
                     builtIn = false,
+                    basedOn = current.id,
                 )
                 if (appKey != null) {
                     s.copy(profiles = s.profiles + copy, appProfiles = s.appProfiles + (appKey to copy.id))
@@ -132,6 +134,121 @@ class Repository private constructor(context: Context) {
                 s.copy(profiles = s.profiles.map { if (it.id == current.id) transform(it) else it })
             }
         }
+    }
+
+    // ---- undo / redo / reset -----------------------------------------------
+
+    private val undoStack = ArrayDeque<AppState>()
+    private val redoStack = ArrayDeque<AppState>()
+    private var lastEditAt = 0L
+    private val _history = MutableStateFlow(false to false)
+    /** (canUndo, canRedo) */
+    val history: StateFlow<Pair<Boolean, Boolean>> = _history.asStateFlow()
+
+    /** One undo step per gesture: edits closer than 700 ms apart (a slider drag) merge. */
+    private fun snapshotForUndo(force: Boolean = false) {
+        val now = System.currentTimeMillis()
+        if (force || now - lastEditAt > 700) {
+            undoStack.addLast(_state.value)
+            if (undoStack.size > 60) undoStack.removeFirst()
+            redoStack.clear()
+        }
+        lastEditAt = now
+        _history.value = undoStack.isNotEmpty() to redoStack.isNotEmpty()
+    }
+
+    fun undo() {
+        val prev = undoStack.removeLastOrNull() ?: return
+        redoStack.addLast(_state.value)
+        _state.value = prev
+        lastEditAt = 0
+        _history.value = undoStack.isNotEmpty() to redoStack.isNotEmpty()
+    }
+
+    fun redo() {
+        val next = redoStack.removeLastOrNull() ?: return
+        undoStack.addLast(_state.value)
+        _state.value = next
+        lastEditAt = 0
+        _history.value = undoStack.isNotEmpty() to redoStack.isNotEmpty()
+    }
+
+    /** The preset an edited copy came from, if any. */
+    fun originalOf(p: EqProfile): EqProfile? = p.basedOn?.let { id -> Presets.all.firstOrNull { it.id == id } }
+
+    /** Puts an edited preset copy back to how the preset sounds, keeping its name and assignments. */
+    fun resetActiveToOriginal() {
+        val current = activeProfile()
+        val original = originalOf(current) ?: return
+        snapshotForUndo(force = true)
+        _state.update { s ->
+            s.copy(profiles = s.profiles.map {
+                if (it.id == current.id) original.copy(id = current.id, name = current.name, builtIn = false, basedOn = original.id) else it
+            })
+        }
+    }
+
+    /** Next/previous profile for whatever is playing (widget, notification, watch). */
+    fun cycleProfile(direction: Int) {
+        val all = allProfiles()
+        if (all.isEmpty()) return
+        val i = all.indexOfFirst { it.id == activeProfile().id }
+        val next = all[(i + direction).mod(all.size)]
+        val app = overridingApp()
+        if (app != null) assignApp(app, next.id) else assignDevice(_currentDevice.value.key, next.id)
+    }
+
+    // ---- smart suggestions -------------------------------------------------
+
+    /** Last app (other than Contour) that was in front, from usage access. */
+    private val _lastApp = MutableStateFlow<String?>(null)
+    val lastApp: StateFlow<String?> = _lastApp.asStateFlow()
+    fun onLastApp(pkg: String?) { _lastApp.value = pkg }
+
+    private fun recordChoice(profileId: String) {
+        val app = _lastApp.value ?: return
+        _state.update { s ->
+            if (!s.smartSuggestions || s.appProfiles.containsKey(app)) s
+            else {
+                val k = "$app|$profileId"
+                s.copy(choiceCounts = s.choiceCounts + (k to ((s.choiceCounts[k] ?: 0) + 1)))
+            }
+        }
+    }
+
+    /** (package, profileId) worth offering as a per-app profile, or null. */
+    fun suggestion(s: AppState = _state.value): Pair<String, String>? {
+        if (!s.smartSuggestions) return null
+        return s.choiceCounts.entries
+            .filter { it.value >= 3 && it.key !in s.dismissedSuggestions }
+            .map { it.key.substringBefore('|') to it.key.substringAfter('|') }
+            .firstOrNull { (pkg, id) -> !s.appProfiles.containsKey(pkg) && allProfiles(s).any { it.id == id } }
+    }
+
+    fun acceptSuggestion(pkg: String, profileId: String) = _state.update { s ->
+        s.copy(perAppEnabled = true, appProfiles = s.appProfiles + (pkg to profileId), dismissedSuggestions = s.dismissedSuggestions + "$pkg|$profileId")
+    }
+
+    fun dismissSuggestion(pkg: String, profileId: String) = _state.update { s ->
+        s.copy(dismissedSuggestions = s.dismissedSuggestions + "$pkg|$profileId")
+    }
+
+    fun setSmartSuggestions(on: Boolean) = _state.update { it.copy(smartSuggestions = on) }
+    fun setOnboarded() = _state.update { it.copy(onboarded = true) }
+
+    // ---- sleep timer -------------------------------------------------------
+
+    private val _sleepUntil = MutableStateFlow<Long?>(null)
+    /** Wall-clock millis when the sleep timer ends, or null. */
+    val sleepUntil: StateFlow<Long?> = _sleepUntil.asStateFlow()
+    fun startSleep(minutes: Int) { _sleepUntil.value = System.currentTimeMillis() + minutes * 60_000L }
+    fun cancelSleep() { _sleepUntil.value = null }
+
+    // ---- target curves -----------------------------------------------------
+
+    fun updateCorrection(deviceKey: String, f: (Correction) -> Correction) = _state.update { s ->
+        val c = s.deviceCorrections[deviceKey] ?: return@update s
+        s.copy(deviceCorrections = s.deviceCorrections + (deviceKey to f(c)))
     }
 
     fun addProfile(p: EqProfile, assignToCurrent: Boolean) {
@@ -167,8 +284,11 @@ class Repository private constructor(context: Context) {
 
     // ---- assignments ----------------------------------------------------
 
-    fun assignDevice(deviceKey: String, profileId: String?) = _state.update { s ->
-        s.copy(deviceProfiles = if (profileId == null) s.deviceProfiles - deviceKey else s.deviceProfiles + (deviceKey to profileId))
+    fun assignDevice(deviceKey: String, profileId: String?) {
+        _state.update { s ->
+            s.copy(deviceProfiles = if (profileId == null) s.deviceProfiles - deviceKey else s.deviceProfiles + (deviceKey to profileId))
+        }
+        if (profileId != null) recordChoice(profileId)
     }
 
     fun assignKind(kind: OutputKind, profileId: String?) = _state.update { s ->
@@ -238,10 +358,30 @@ class Repository private constructor(context: Context) {
     }
 
     companion object {
+        private val shareJson = Json { ignoreUnknownKeys = true; encodeDefaults = false }
+        const val SHARE_PREFIX = "contoureq://profile/"
+
+        /** Compact link carrying a whole profile: deflated JSON, base64url. */
+        fun encodeShare(p: EqProfile): String {
+            val raw = shareJson.encodeToString(EqProfile.serializer(), p.copy(builtIn = false, basedOn = null)).toByteArray()
+            val bos = java.io.ByteArrayOutputStream()
+            java.util.zip.DeflaterOutputStream(bos, java.util.zip.Deflater(9)).use { it.write(raw) }
+            return SHARE_PREFIX + java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(bos.toByteArray())
+        }
+
+        /** Parses a share link (or the bare code). Throws if it isn't one. */
+        fun decodeShare(text: String): EqProfile {
+            val code = text.trim().substringAfter(SHARE_PREFIX).substringAfterLast('/').trim()
+            val bytes = java.util.Base64.getUrlDecoder().decode(code)
+            val json = java.util.zip.InflaterInputStream(bytes.inputStream()).use { it.readBytes() }.toString(Charsets.UTF_8)
+            val p = shareJson.decodeFromString(EqProfile.serializer(), json)
+            return p.copy(id = UUID.randomUUID().toString(), builtIn = false, basedOn = null)
+        }
+
         fun withCorrection(p: EqProfile, c: Correction?): EqProfile {
             if (c == null || !c.enabled) return p
             return p.copy(
-                paramBands = c.bands + p.paramBands,
+                paramBands = c.bands + Targets.bands(c.target, c.targetBass, c.targetTilt) + p.paramBands,
                 customCurve = com.contour.eq.dsp.CurveBuilder.mergeCurves(c.curve, p.customCurve),
                 // Auto headroom already covers the correction's boosts; otherwise honour its preamp.
                 preampDb = p.preampDb + if (p.autoPreamp) 0.0 else c.preampDb,

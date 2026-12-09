@@ -43,19 +43,23 @@ class MainActivity : ComponentActivity() {
         val repo = Repository.get(this)
         EqService.start(this)
 
-        val perms = buildList {
-            if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
-            if (Build.VERSION.SDK_INT >= 31) add(Manifest.permission.BLUETOOTH_CONNECT)
-        }
-        if (perms.isNotEmpty()) permissionLauncher.launch(perms.toTypedArray())
-
         forwardSession(intent)
-        setContent { ContourTheme { MainScreen(repo) } }
+        readLink(intent)
+        setContent { ContourTheme { MainScreen(repo, pendingLink.value) { pendingLink.value = null } } }
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         forwardSession(intent)
+        readLink(intent)
+    }
+
+    /** A shared profile link (contoureq://profile/...) opened from chat, browser or camera. */
+    private val pendingLink = mutableStateOf<String?>(null)
+
+    private fun readLink(intent: Intent?) {
+        val data = intent?.dataString ?: return
+        if (data.startsWith(Repository.SHARE_PREFIX)) pendingLink.value = data
     }
 
     /** Opened from a player's "Equalizer" button: make sure we're attached to its session. */
@@ -88,7 +92,7 @@ private val tabs = listOf(
 )
 
 @Composable
-fun MainScreen(repo: Repository) {
+fun MainScreen(repo: Repository, sharedLink: String? = null, onLinkHandled: () -> Unit = {}) {
     val state by repo.state.collectAsStateWithLifecycle()
     val device by repo.currentDevice.collectAsStateWithLifecycle()
     val status by repo.status.collectAsStateWithLifecycle()
@@ -100,6 +104,12 @@ fun MainScreen(repo: Repository) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
 
     val profile = repo.activeProfile(state, device, fgApp)
+
+    if (!state.onboarded) {
+        Box(Modifier.fillMaxSize().background(PageBrush)) { Onboarding(repo, state, device) }
+        return
+    }
+    if (sharedLink != null) ImportSharedDialog(sharedLink, repo, onLinkHandled)
     val profiles = repo.allProfiles(state)
 
     Box(Modifier.fillMaxSize().background(PageBrush)) {

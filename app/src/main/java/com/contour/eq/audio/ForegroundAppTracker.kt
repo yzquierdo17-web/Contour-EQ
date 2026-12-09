@@ -21,6 +21,8 @@ class ForegroundAppTracker(
     private val context: Context,
     private val isMapped: (String) -> Boolean,
     private val onChange: (String?) -> Unit,
+    /** Every app other than Contour that comes to the front (for smart suggestions). */
+    private val onRaw: (String) -> Unit = {},
 ) {
     private val usm = context.getSystemService(UsageStatsManager::class.java)
     private val handler = Handler(Looper.getMainLooper())
@@ -61,6 +63,7 @@ class ForegroundAppTracker(
         val fg = lastForeground ?: return
         // Opening Contour itself keeps the previous app's profile so you can tweak it.
         if (fg == context.packageName) return
+        onRaw(fg)
         report(if (isMapped(fg)) fg else null)
     }
 
