@@ -35,8 +35,30 @@ class UiWalkthroughTest {
             waitForText(text)
             compose.onNodeWithText(text).performClick()
         } catch (e: Throwable) {
-            throw AssertionError("STEP '$step' failed tapping '$text': ${e.message}", e)
+            throw AssertionError("STEP '$step' failed tapping '$text': ${e.message} || ${context()}", e)
         }
+    }
+
+    /** What was going on: a crash report if the app died, otherwise the visible texts. */
+    private fun context(): String {
+        val ctx = InstrumentationRegistry.getInstrumentation().targetContext
+        val crash = File(ctx.filesDir, "last_crash.txt")
+        if (crash.exists()) {
+            return "CRASH: " + crash.readText().lines().filter { it.contains("Exception") || it.contains("at com.contour") || it.contains("Caused by") }
+                .take(12).joinToString(" | ")
+        }
+        return try {
+            "SCREEN: " + compose.onAllNodes(androidx.compose.ui.test.isRoot()).fetchSemanticsNodes().joinToString { root ->
+                collectTexts(root).take(40).joinToString(" / ")
+            }
+        } catch (t: Throwable) {
+            "no screen: ${t.message}"
+        }
+    }
+
+    private fun collectTexts(n: androidx.compose.ui.semantics.SemanticsNode): List<String> {
+        val own = n.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.Text)?.joinToString { it.text }
+        return listOfNotNull(own) + n.children.flatMap { collectTexts(it) }
     }
 
     private fun tapTag(step: String, tag: String) {

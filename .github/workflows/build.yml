@@ -62,6 +62,6 @@ jobs:
         if: failure()
         shell: bash
         run: |
-          grep -E "UiWalkthroughTest.kt:|Caused by|AssertionError|ComposeTimeout|not responding|STEP" uitest.log | head -40 | while IFS= read -r line; do
+          grep -E "STEP|CRASH|SCREEN" uitest.log | cut -c1-3000 | head -10 | while IFS= read -r line; do
             echo "::error::${line}"
           done
