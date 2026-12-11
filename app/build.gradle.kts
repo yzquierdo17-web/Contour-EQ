@@ -40,6 +40,12 @@ android {
             testProguardFiles("proguard-test-rules.pro")
             signingConfig = signingConfigs.getByName("contour")
         }
+        // Release, shrunk and optimised the same way, plus keeps for the test framework.
+        create("releaseTest") {
+            initWith(getByName("release"))
+            matchingFallbacks += listOf("release")
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro", "proguard-releasetest.pro")
+        }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
