@@ -30,7 +30,7 @@ fun rememberSpectrum(active: Boolean): MutableState<FloatArray?> {
             return@DisposableEffect onDispose { }
         }
         var vis: Visualizer? = null
-        @Volatile var stopped = false
+        var stopped = false // callbacks arrive on the main thread, same as dispose
         val smooth = FloatArray(BINS)
         try {
             val v = Visualizer(0)
