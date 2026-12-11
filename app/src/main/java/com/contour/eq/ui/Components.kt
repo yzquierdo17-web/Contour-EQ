@@ -45,6 +45,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
@@ -120,13 +121,16 @@ fun CurveGraph(
     profile: EqProfile,
     volume: Double,
     modifier: Modifier = Modifier,
-    spectrum: FloatArray? = null,
+    spectrum: () -> FloatArray? = { null },
     editable: Boolean = false,
     onBandDrag: (index: Int, freq: Double, gainDb: Double) -> Unit = { _, _, _ -> },
     onAddBand: (freq: Double, gainDb: Double) -> Unit = { _, _ -> },
     correction: Correction? = null,
 ) {
-    val target = CurveBuilder.displayCurve(Repository.withCorrection(profile, correction), 160, volume, withPreamp = false)
+    // the curve maths only reruns when what you hear changes, not on every redraw
+    val target = remember(profile, correction, volume) {
+        CurveBuilder.displayCurve(Repository.withCorrection(profile, correction), 160, volume, withPreamp = false)
+    }
     var shownPts by remember { mutableStateOf(target) }
     // Big jumps (switching preset/device) glide like the audio does; slider drags stay instant.
     LaunchedEffect(target) {
@@ -204,12 +208,16 @@ fun CurveGraph(
     // Waterfall history: newest spectrum frame in front, older ones recede into the screen
     val history = remember { ArrayDeque<FloatArray>() }
     var historyTick by remember { mutableIntStateOf(0) }
-    LaunchedEffect(spectrum) {
-        if (spectrum == null) { history.clear() } else {
-            history.addFirst(spectrum.copyOf())
-            while (history.size > Look.effectiveWaterfall) history.removeLast()
+    // spectrum frames are read here, outside composition: 20 updates a second only redraw the canvas
+    val latestSpectrum by rememberUpdatedState(spectrum)
+    LaunchedEffect(Unit) {
+        snapshotFlow { latestSpectrum() }.collect { frame ->
+            if (frame == null) { history.clear() } else {
+                history.addFirst(frame.copyOf())
+                while (history.size > Look.effectiveWaterfall) history.removeLast()
+            }
+            historyTick++
         }
-        historyTick++
     }
 
     Canvas(

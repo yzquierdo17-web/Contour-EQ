@@ -57,6 +57,8 @@ class EqService : Service() {
     private lateinit var monitor: OutputDeviceMonitor
     private lateinit var audioManager: AudioManager
     private lateinit var appTracker: ForegroundAppTracker
+    /** What the notification/widget/tile/watch currently show; skip refreshes that change nothing. */
+    private var lastShown = ""
     // A failing background task is logged and survived, never allowed to crash the app.
     private val scope = CoroutineScope(
         SupervisorJob() + Dispatchers.Main.immediate +
@@ -186,6 +188,9 @@ class EqService : Service() {
             }.distinctUntilChanged().collectLatest { a ->
                 engine.apply(a.profile, a.volume, a.processing)
                 val where = a.app ?: a.deviceName
+                val shownKey = "${a.enabled}|$where|${a.profile.name}|${Diagnostics.safeMode}"
+                if (shownKey == lastShown) return@collectLatest
+                lastShown = shownKey
                 safely("notification") {
                     updateNotification(
                         when {

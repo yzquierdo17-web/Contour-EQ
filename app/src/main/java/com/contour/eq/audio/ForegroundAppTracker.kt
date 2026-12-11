@@ -109,7 +109,11 @@ class ForegroundAppTracker(
                 .sortedBy { it.second.lowercase() }
         }
 
-        fun labelOf(context: Context, pkg: String): String = try {
+        private val labels = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+        fun labelOf(context: Context, pkg: String): String = labels.getOrPut(pkg) { lookupLabel(context, pkg) }
+
+        private fun lookupLabel(context: Context, pkg: String): String = try {
             val pm = context.packageManager
             val info = if (Build.VERSION.SDK_INT >= 33) {
                 pm.getApplicationInfo(pkg, PackageManager.ApplicationInfoFlags.of(0))

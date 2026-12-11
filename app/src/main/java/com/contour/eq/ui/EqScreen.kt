@@ -58,7 +58,7 @@ fun EqScreen(
     val micLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         showSpectrum = granted
     }
-    val spectrum by rememberSpectrum(showSpectrum)
+    val spectrumState = rememberSpectrum(showSpectrum)
     val bypassed by repo.bypass.collectAsStateWithLifecycle()
 
     val history by repo.history.collectAsStateWithLifecycle()
@@ -88,7 +88,7 @@ fun EqScreen(
                 Spacer(Modifier.height(12.dp))
                 CurveGraph(
                     profile, volume,
-                    spectrum = spectrum,
+                    spectrum = { spectrumState.value },
                     editable = tab == 1,
                     onBandDrag = { i, f, g ->
                         repo.editActive { p ->
@@ -140,7 +140,7 @@ fun EqScreen(
                         },
                     )
                 }
-                val built = CurveBuilder.build(Repository.withCorrection(profile, correction), volume)
+                val built = remember(profile, correction, volume) { CurveBuilder.build(Repository.withCorrection(profile, correction), volume) }
                 Spacer(Modifier.height(6.dp))
                 Text(
                     "Peak boost ${fmtDb(maxOf(0.0, built.peakDb))} · output gain ${fmtDb(built.preampDb.toDouble())}" +

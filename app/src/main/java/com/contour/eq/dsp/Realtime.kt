@@ -113,6 +113,8 @@ object Correctionless {
 
 fun dbToLin(db: Double) = 10.0.pow(db / 20.0)
 
+private val LEVEL_TARGET = dbToLin(-18.0)
+
 /**
  * Stateful stereo processor. [process] works in place on interleaved L/R floats.
  * Swap plans with [use]; filter state carries over when the band count matches,
@@ -132,6 +134,7 @@ class ProProcessor(private val sampleRate: Double) {
     private val dl = DoubleArray(delayLen); private val dr = DoubleArray(delayLen); private var di = 0
     // dynamics
     private var levEnv = 0.0
+    private var levGain = 1.0
     private var limGain = 1.0
 
     init {
@@ -161,6 +164,7 @@ class ProProcessor(private val sampleRate: Double) {
         val cf = s.crossfeed.coerceIn(0.0, 1.0)
         val cfLevel = if (cf > 0) dbToLin(-10.0 + 5.5 * cf) else 0.0 // -10 dB .. -4.5 dB
         val cfCoef = exp(-2 * PI * 700.0 / sampleRate)
+        val norm = 1.0 / (1.0 + cfLevel)
         val width = s.width.coerceIn(0.0, 2.0)
         val lev = p.levelerStrength
         val levAtk = exp(-1.0 / (sampleRate * 0.02)); val levRel = exp(-1.0 / (sampleRate * 0.4))
@@ -185,7 +189,6 @@ class ProProcessor(private val sampleRate: Double) {
                 val oL = dl[di]; val oR = dr[di]
                 dl[di] = cfL; dr[di] = cfR
                 di = (di + 1) % delayLen
-                val norm = 1.0 / (1.0 + cfLevel)
                 val nl = (l + oR * cfLevel) * norm
                 val nr = (r + oL * cfLevel) * norm
                 l = nl; r = nr
@@ -199,10 +202,12 @@ class ProProcessor(private val sampleRate: Double) {
             if (lev > 0) {
                 val x = max(abs(l), abs(r))
                 levEnv = if (x > levEnv) levAtk * levEnv + (1 - levAtk) * x else levRel * levEnv + (1 - levRel) * x
-                val target = dbToLin(-18.0)
-                val g = if (levEnv > 1e-5) (target / levEnv).coerceIn(0.25, 4.0) else 1.0
-                val mix = g.pow(0.6 * lev)
-                l *= mix; r *= mix
+                // the gain moves slowly, so recompute it every 32 samples instead of every sample
+                if (i and 31 == 0) {
+                    val g = if (levEnv > 1e-5) (LEVEL_TARGET / levEnv).coerceIn(0.25, 4.0) else 1.0
+                    levGain = g.pow(0.6 * lev)
+                }
+                l *= levGain; r *= levGain
             }
 
             // limiter: instant attack, smooth release, never above the ceiling
