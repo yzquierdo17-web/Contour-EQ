@@ -30,17 +30,19 @@ fun rememberSpectrum(active: Boolean): MutableState<FloatArray?> {
             return@DisposableEffect onDispose { }
         }
         var vis: Visualizer? = null
+        @Volatile var stopped = false
         val smooth = FloatArray(BINS)
         try {
             val v = Visualizer(0)
             val range = Visualizer.getCaptureSizeRange()
             v.setCaptureSize(min(1024, range[1]))
-            val rateHz = { v.samplingRate / 1000.0 }
             v.setDataCaptureListener(object : Visualizer.OnDataCaptureListener {
                 override fun onWaveFormDataCapture(visualizer: Visualizer?, waveform: ByteArray?, samplingRate: Int) {}
                 override fun onFftDataCapture(visualizer: Visualizer?, fft: ByteArray?, samplingRate: Int) {
-                    if (fft == null) return
-                    val bins = spectrumBins(fft, rateHz(), BINS)
+                    // ignore late frames after stopping; take the rate from the callback, never the
+                    // (possibly closed) visualizer
+                    if (fft == null || stopped) return
+                    val bins = try { spectrumBins(fft, com.contour.eq.service.rateOrDefault(samplingRate), BINS) } catch (_: Throwable) { return }
                     for (i in 0 until BINS) {
                         // fast attack, slow release, like a real analyzer
                         smooth[i] = if (bins[i] > smooth[i]) bins[i] else smooth[i] * 0.82f + bins[i] * 0.18f
@@ -55,6 +57,8 @@ fun rememberSpectrum(active: Boolean): MutableState<FloatArray?> {
             state.value = null
         }
         onDispose {
+            stopped = true
+            try { vis?.setDataCaptureListener(null, 0, false, false) } catch (_: Throwable) {}
             try { vis?.setEnabled(false); vis?.release() } catch (_: Throwable) {}
             state.value = null
         }

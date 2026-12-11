@@ -20,6 +20,9 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
 
+/** Visualizer reports its rate in millihertz; fall back to 48 kHz if it's missing. */
+internal fun rateOrDefault(milliHz: Int): Double = if (milliHz > 0) milliHz / 1000.0 else 48000.0
+
 /**
  * Live wallpaper: 3D spectrum bars that move with whatever is playing, with a mirror
  * reflection and a soft glow. Breathes gently when nothing plays; stops drawing
@@ -83,9 +86,14 @@ class VisualizerWallpaper : WallpaperService() {
                 v.setDataCaptureListener(object : Visualizer.OnDataCaptureListener {
                     override fun onWaveFormDataCapture(visualizer: Visualizer?, waveform: ByteArray?, samplingRate: Int) {}
                     override fun onFftDataCapture(visualizer: Visualizer?, fft: ByteArray?, samplingRate: Int) {
-                        if (fft == null) return
-                        val bins = spectrumBins(fft, v.samplingRate / 1000.0, count)
-                        System.arraycopy(bins, 0, target, 0, count)
+                        // Android can deliver one last frame after we've stopped: ignore it, and never
+                        // query the visualizer here (that throws once it's closed). The rate comes with the data.
+                        if (fft == null || vis == null || !visible) return
+                        try {
+                            val bins = spectrumBins(fft, rateOrDefault(samplingRate), count)
+                            System.arraycopy(bins, 0, target, 0, count)
+                        } catch (_: Throwable) {
+                        }
                     }
                 }, min(Visualizer.getMaxCaptureRate(), 20000), false, true)
                 v.setEnabled(true)
@@ -96,8 +104,10 @@ class VisualizerWallpaper : WallpaperService() {
         }
 
         private fun stopCapture() {
-            try { vis?.setEnabled(false); vis?.release() } catch (_: Throwable) {}
-            vis = null
+            val v = vis
+            vis = null // set first, so a late callback sees we're stopped
+            try { v?.setDataCaptureListener(null, 0, false, false) } catch (_: Throwable) {}
+            try { v?.setEnabled(false); v?.release() } catch (_: Throwable) {}
         }
 
         private fun drawFrame() {
