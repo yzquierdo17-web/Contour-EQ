@@ -47,7 +47,7 @@ android {
     }
     kotlinOptions { jvmTarget = "17" }
     // Emulator UI tests run against the release build: the exact APK that gets installed
-    testBuildType = "release"
+    testBuildType = "releaseTest"
 
     buildFeatures {
         compose = true
