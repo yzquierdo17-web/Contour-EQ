@@ -207,8 +207,10 @@ class ProProcessor(private val sampleRate: Double) {
 
             // limiter: instant attack, smooth release, never above the ceiling
             val ceiling = if (p.limiterOn) p.limiterCeiling else 1.0
-            val peak = max(abs(l), abs(r)) * limGain
-            limGain = if (peak > ceiling) limGain * ceiling / peak else minOf(1.0, limGain / limRel)
+            val x = max(abs(l), abs(r))
+            var g = minOf(1.0, limGain / limRel)          // recover towards unity
+            if (x * g > ceiling) g = ceiling / x           // then clamp this sample
+            limGain = g
             buf[2 * i] = (l * limGain).toFloat()
             buf[2 * i + 1] = (r * limGain).toFloat()
         }
