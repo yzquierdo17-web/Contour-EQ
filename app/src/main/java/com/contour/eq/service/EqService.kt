@@ -107,7 +107,9 @@ class EqService : Service() {
 
         // Global mode on/off
         scope.launch {
-            repo.state.map { it.globalMode && it.enabled && !Diagnostics.safeMode }.distinctUntilChanged().collectLatest { wantGlobal ->
+            // The Pro engine mutes and processes apps itself; the classic global effect stands down meanwhile.
+            combine(repo.state, repo.proStatus) { st, pro -> st.globalMode && st.enabled && !Diagnostics.safeMode && !pro.running }
+                .distinctUntilChanged().collectLatest { wantGlobal ->
                 if (wantGlobal && !engine.isAttached(EffectEngine.GLOBAL_SESSION)) {
                     engine.attach(EffectEngine.GLOBAL_SESSION, "Global mix")
                 } else if (!wantGlobal && engine.isAttached(EffectEngine.GLOBAL_SESSION)) {
@@ -130,6 +132,11 @@ class EqService : Service() {
         }
 
         scope.launch { repo.sleepUntil.collect { runSleep(it) } }
+
+        // Pro engine started: release every classic effect so the two never fight over a session
+        scope.launch {
+            repo.proStatus.map { it.running }.distinctUntilChanged().collect { pro -> if (pro) engine.detachAll() }
+        }
 
         // Voice chat detection: calls and VoIP apps put audio in communication mode
         scope.launch {
@@ -166,9 +173,9 @@ class EqService : Service() {
             combine(
                 combine(
                     repo.state, repo.currentDevice, repo.volume, repo.foregroundApp,
-                    combine(repo.bypass, repo.inChat) { b, c -> b to c },
+                    combine(repo.bypass, repo.inChat, repo.proStatus) { b, c, pro -> Triple(b, c, pro.running) },
                 ) { s, device, vol, app, flags ->
-                    val bypass = flags.first
+                    val bypass = flags.first || flags.third
                     val label = if (repo.chatOverride(s)) "Voice chat" else app?.let { ForegroundAppTracker.labelOf(this@EqService, it) }
                     Applied(repo.effectiveProfile(s, device, app), vol, s.enabled && !bypass, s.enabled, device.name, label)
                 },
@@ -252,7 +259,7 @@ class EqService : Service() {
         val session = intent.getIntExtra(AudioEffect.EXTRA_AUDIO_SESSION, -1)
         val pkg = intent.getStringExtra(AudioEffect.EXTRA_PACKAGE_NAME) ?: "unknown"
         if (session <= 0) return
-        if (Diagnostics.safeMode) return
+        if (Diagnostics.safeMode || com.contour.eq.pro.ProEngineService.running) return
         when (intent.action) {
             AudioEffect.ACTION_OPEN_AUDIO_EFFECT_CONTROL_SESSION -> {
                 Log.i(TAG, "open session $session from $pkg")

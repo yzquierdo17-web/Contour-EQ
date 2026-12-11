@@ -189,4 +189,26 @@ data class AppState(
     val quality: String = "auto",
     /** Set when auto quality saw sustained dropped frames on this phone. */
     val autoLowDetected: Boolean = false,
+    val pro: ProSettings = ProSettings(),
+)
+
+/**
+ * Pro engine: Contour captures apps' audio itself and runs its own DSP, instead of
+ * using Android's built-in effects. Unlocks crossfeed, harmonic bass, stereo width
+ * and separate game/media sound. Needs a one-time setup with Shizuku or ADB.
+ */
+@Serializable
+data class ProSettings(
+    /** 0..1: blend of each ear into the other (headphones sound less "inside your head"). */
+    val crossfeed: Double = 0.0,
+    /** 0..1: synthesised bass harmonics, so small drivers *suggest* bass they can't play. */
+    val harmonics: Double = 0.0,
+    /** 0..2: stereo width (1 = unchanged). */
+    val width: Double = 1.0,
+    /** Process games and media separately, each with its own profile. */
+    val split: Boolean = false,
+    /** Profile for games when split is on (null = same as media). */
+    val gameProfileId: String? = null,
+    /** Apps left alone (they block capture, so muting them would silence them). */
+    val excluded: Set<String> = setOf("com.spotify.music", "com.android.chrome", "com.soundcloud.android", "com.google.android.youtube.tv"),
 )

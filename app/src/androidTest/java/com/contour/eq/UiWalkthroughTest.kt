@@ -102,7 +102,8 @@ class UiWalkthroughTest {
 
             // --- Effects ---
             tapTag("open effects", "nav_Effects")
-            waitForText("Sleep timer")
+            waitForText("Pro engine")
+            waitForText("Install Shizuku") // emulator has no Shizuku: setup checklist shows
             tap("start sleep timer", "15 min")
             tap("cancel sleep timer", "Cancel")
             tap("open hearing test", "Start test")

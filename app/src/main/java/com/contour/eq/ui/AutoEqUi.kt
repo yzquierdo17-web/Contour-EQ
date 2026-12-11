@@ -93,6 +93,26 @@ fun CorrectionCard(repo: Repository, device: OutputDevice, correction: Correctio
                 color = TextDim, style = MaterialTheme.typography.bodySmall,
             )
         }
+        if (correction == null) {
+            // one-tap picks: headphones you've corrected on other outputs, plus your Salnotes Zero
+            val recent = remember(device.key) {
+                val salnotes = com.contour.eq.data.Presets.all.first { it.id == com.contour.eq.data.Presets.SALNOTES_ZERO_ID }.let {
+                    Correction(name = "7Hz Salnotes Zero", source = "oratory1990", bands = it.paramBands, preampDb = it.preampDb)
+                }
+                (repo.state.value.deviceCorrections.values.filter { !it.name.startsWith("Room:") } + salnotes)
+                    .distinctBy { it.name }.take(4)
+            }
+            Spacer(Modifier.height(8.dp))
+            Text("Quick pick", style = MaterialTheme.typography.bodyMedium)
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                recent.forEach { c ->
+                    DepthChip(c.name, false, onClick = { repo.setCorrection(device.key, c.copy(enabled = true, auto = false)) })
+                }
+            }
+        }
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             DepthChip(if (correction == null) "Find my headphones" else "Change", false, onClick = { searching = true })

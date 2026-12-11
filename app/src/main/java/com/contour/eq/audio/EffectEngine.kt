@@ -139,6 +139,15 @@ class EffectEngine(private val repo: Repository) {
         b.peakDb,
     )
 
+    /** Let go of every session (the Pro engine is taking over) but stay usable. */
+    @Synchronized
+    fun detachAll() {
+        ramp.removeCallbacksAndMessages(null)
+        chains.values.forEach { releaseChain(it) }
+        chains.clear()
+        publish()
+    }
+
     @Synchronized
     fun releaseAll() {
         ramp.removeCallbacksAndMessages(null)
@@ -188,6 +197,7 @@ class EffectEngine(private val repo: Repository) {
 
     @Synchronized
     private fun reclaim(session: Int) {
+        if (com.contour.eq.pro.ProEngineService.running) return // Pro engine owns sessions now
         val chain = chains[session] ?: return
         if (chain.dp.hasControl()) return
         try {

@@ -16,8 +16,8 @@ import kotlin.math.sqrt
  * magnitude response to turn parametric filters into a dense band curve.
  */
 class Biquad private constructor(
-    private val b0: Double, private val b1: Double, private val b2: Double,
-    private val a1: Double, private val a2: Double,
+    val b0: Double, val b1: Double, val b2: Double,
+    val a1: Double, val a2: Double,
 ) {
     /** Magnitude response in dB at [freq] Hz. */
     fun responseDb(freq: Double, sampleRate: Double = SAMPLE_RATE): Double {
@@ -35,6 +35,9 @@ class Biquad private constructor(
 
     companion object {
         const val SAMPLE_RATE = 48000.0
+
+        /** A filter that does nothing (for padding). */
+        val IDENTITY = Biquad(1.0, 0.0, 0.0, 0.0, 0.0)
 
         fun from(band: ParamBand, sampleRate: Double = SAMPLE_RATE): Biquad {
             val f = band.freq.coerceIn(10.0, sampleRate * 0.49)

@@ -213,7 +213,7 @@ fun DevicesScreen(repo: Repository, state: AppState, current: OutputDevice) {
 }
 
 @Composable
-private fun AppPickerDialog(onPick: (String, String) -> Unit, onDismiss: () -> Unit) {
+fun AppPickerDialog(onPick: (String, String) -> Unit, onDismiss: () -> Unit) {
     val context = LocalContext.current
     var query by remember { mutableStateOf("") }
     val apps by produceState<List<Pair<String, String>>?>(null) {

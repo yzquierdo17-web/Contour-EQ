@@ -35,6 +35,7 @@ android {
         debug { signingConfig = signingConfigs.getByName("contour") }
         release {
             isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.getByName("contour")
         }
@@ -44,7 +45,11 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
-    buildFeatures { compose = true }
+    buildFeatures {
+        compose = true
+        aidl = true
+        buildConfig = true
+    }
     lint {
         checkReleaseBuilds = false
         abortOnError = false
@@ -67,6 +72,11 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     // Watchdog that restarts the EQ if the phone stops it in the background
     implementation("androidx.work:work-runtime-ktx:2.10.0")
+    // Pro engine setup without root
+    implementation("dev.rikka.shizuku:api:13.1.5")
+    implementation("dev.rikka.shizuku:provider:13.1.5")
+    // Installs Compose's startup profiles on sideloaded installs: faster first launch
+    implementation("androidx.profileinstaller:profileinstaller:1.4.1")
     // QR codes for sharing profiles
     implementation("com.google.zxing:core:3.5.3")
     implementation("com.journeyapps:zxing-android-embedded:4.3.0") { isTransitive = false }

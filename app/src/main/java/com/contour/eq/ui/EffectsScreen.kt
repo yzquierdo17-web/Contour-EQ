@@ -45,6 +45,7 @@ fun EffectsScreen(repo: Repository, profile: EqProfile, state: AppState, status:
     }
 
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item { ProEngineCard(repo, state) }
         item {
             SectionCard {
                 IconTitle(Icons.Filled.Bedtime, "Sleep timer")

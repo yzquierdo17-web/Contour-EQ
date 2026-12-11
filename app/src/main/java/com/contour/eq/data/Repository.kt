@@ -17,6 +17,15 @@ import kotlinx.serialization.json.Json
 import java.io.File
 import java.util.UUID
 
+/** Live status of the Pro engine. */
+data class ProStatus(
+    val running: Boolean = false,
+    /** Apps whose audio is currently captured and processed. */
+    val processed: List<String> = emptyList(),
+    val latencyMs: Int = 0,
+    val error: String? = null,
+)
+
 /** Live, non-persisted status published by the audio engine. */
 data class EngineStatus(
     val running: Boolean = false,
@@ -255,6 +264,12 @@ class Repository private constructor(context: Context) {
 
     fun setSmartSuggestions(on: Boolean) = _state.update { it.copy(smartSuggestions = on) }
     fun setLook(f: (AppState) -> AppState) = _state.update(f)
+    fun setPro(f: (ProSettings) -> ProSettings) = _state.update { it.copy(pro = f(it.pro)) }
+
+    /** Live Pro engine status (not saved). */
+    private val _proStatus = MutableStateFlow(ProStatus())
+    val proStatus: StateFlow<ProStatus> = _proStatus.asStateFlow()
+    fun updateProStatus(f: (ProStatus) -> ProStatus) = _proStatus.update(f)
     fun setMotionLighting(on: Boolean) = _state.update { it.copy(motionLighting = on) }
     fun setOnboarded() = _state.update { it.copy(onboarded = true) }
 

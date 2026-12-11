@@ -198,6 +198,7 @@ fun MainScreen(repo: Repository, sharedLink: String? = null, onLinkHandled: () -
     val fgApp by repo.foregroundApp.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val inChat by repo.inChat.collectAsStateWithLifecycle()
+    val proOn = repo.proStatus.collectAsStateWithLifecycle().value.running
     val chatActive = state.chatEnabled && inChat
     val overridePkg = if (chatActive) null else repo.overridingApp(state, fgApp)
     val appLabel = overridePkg?.let { remember(it) { ForegroundAppTracker.labelOf(context, it) } }
@@ -246,7 +247,10 @@ fun MainScreen(repo: Repository, sharedLink: String? = null, onLinkHandled: () -
                     Text(
                         when {
                             !state.enabled -> "Paused · audio is unprocessed"
-                            else -> listOfNotNull(overrideLabel ?: device.name, profile.name, correction?.let { "AutoEQ" }).joinToString(" · ")
+                            else -> listOfNotNull(
+                                overrideLabel ?: device.name, profile.name, correction?.let { "AutoEQ" },
+                                if (proOn) "Pro" else null,
+                            ).joinToString(" · ")
                         },
                         color = if (state.enabled) TextDim else Warn,
                         style = MaterialTheme.typography.bodySmall,
