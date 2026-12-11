@@ -59,7 +59,11 @@ class ProEngineService : Service() {
         if (intent?.action == ACTION_STOP) { stopSelf(); return START_NOT_STICKY }
         val code = intent?.getIntExtra(EXTRA_CODE, Activity.RESULT_CANCELED) ?: Activity.RESULT_CANCELED
         val data = intent?.let { IntentCompat.getParcelableExtra(it, EXTRA_DATA, Intent::class.java) }
-        startAsForeground()
+        if (!startAsForeground()) {
+            repo.updateProStatus { it.copy(running = false, error = "Android didn't allow the capture to start. Try Start again.") }
+            stopSelf()
+            return START_NOT_STICKY
+        }
         if (code != Activity.RESULT_OK || data == null || engine != null) {
             if (engine == null) stopSelf()
             return START_NOT_STICKY
@@ -113,7 +117,30 @@ class ProEngineService : Service() {
         }
     }
 
-    private fun startAsForeground() {
+    /**
+     * Android requires startForeground() soon after startForegroundService(), but refuses the
+     * "media projection" type unless capture was just approved. If it refuses, fall back to a
+     * plain type so the app isn't killed, then stop cleanly. Returns true if capture may run.
+     */
+    private fun startAsForeground(): Boolean {
+        val n = buildNotification()
+        return try {
+            val type = if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION else 0
+            ServiceCompat.startForeground(this, NOTIF_ID, n, type)
+            true
+        } catch (e: Throwable) {
+            Diagnostics.nonFatal(this, "pro foreground", e)
+            try {
+                val fallback = if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0
+                ServiceCompat.startForeground(this, NOTIF_ID, n, fallback)
+            } catch (e2: Throwable) {
+                Diagnostics.nonFatal(this, "pro foreground fallback", e2)
+            }
+            false
+        }
+    }
+
+    private fun buildNotification(): Notification {
         val nm = getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CHANNEL, "Pro engine", NotificationManager.IMPORTANCE_LOW))
         val open = PendingIntent.getActivity(this, 20, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
@@ -127,8 +154,7 @@ class ProEngineService : Service() {
             .setSilent(true)
             .addAction(0, "Stop Pro", stop)
             .build()
-        val type = if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION else 0
-        ServiceCompat.startForeground(this, NOTIF_ID, n, type)
+        return n
     }
 
     override fun onDestroy() {

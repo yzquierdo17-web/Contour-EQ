@@ -88,7 +88,11 @@
         <service
             android:name=".pro.ProEngineService"
             android:exported="false"
-            android:foregroundServiceType="mediaProjection" />
+            android:foregroundServiceType="mediaProjection|specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Audio effect engine processing captured app playback" />
+        </service>
 
         <provider
             android:name="rikka.shizuku.ShizukuProvider"

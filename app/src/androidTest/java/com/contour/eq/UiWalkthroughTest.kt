@@ -135,4 +135,18 @@ class UiWalkthroughTest {
 
         assertTrue("App crashed during the walkthrough", !File(ctx.filesDir, "last_crash.txt").exists())
     }
+
+    @Test
+    fun proEngineWithRefusedCaptureDoesNotCrash() {
+        val ctx = InstrumentationRegistry.getInstrumentation().targetContext
+        File(ctx.filesDir, "last_crash.txt").delete()
+        ActivityScenario.launch(MainActivity::class.java).use {
+            // as if the person tapped "Cancel" on Android's capture prompt
+            com.contour.eq.pro.ProEngineService.start(ctx, android.app.Activity.RESULT_CANCELED, android.content.Intent())
+            Thread.sleep(5000)
+            assertTrue("Pro engine should not be running", !com.contour.eq.pro.ProEngineService.running)
+        }
+        val crash = File(ctx.filesDir, "last_crash.txt")
+        assertTrue("App crashed: " + (if (crash.exists()) crash.readText().take(1500) else ""), !crash.exists())
+    }
 }
