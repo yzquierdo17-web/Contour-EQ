@@ -20,6 +20,14 @@ import java.util.Locale
  */
 object Diagnostics {
     private const val CRASH_FILE = "last_crash.txt"
+    private const val HISTORY_FILE = "crash_history.txt"
+
+    /** Error type, message and the stack (ours first), compact enough to paste. */
+    private fun crashSummary(e: Throwable): String {
+        val sw = StringWriter()
+        e.printStackTrace(PrintWriter(sw))
+        return sw.toString().lines().filter { it.isNotBlank() }.take(45).joinToString("\n")
+    }
 
     private const val NONFATAL_FILE = "nonfatal.txt"
 
@@ -40,7 +48,14 @@ object Diagnostics {
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
             try {
-                File(app.filesDir, CRASH_FILE).writeText(report(app, error, "Crash in thread ${thread.name}"))
+                val text = report(app, error, "Crash in thread ${thread.name}")
+                File(app.filesDir, CRASH_FILE).writeText(text)
+                // keep the last few crashes even after the prompt is dismissed
+                val hist = File(app.filesDir, HISTORY_FILE)
+                val entry = "===== " + SimpleDateFormat("MM-dd HH:mm:ss", Locale.US).format(Date()) + "\n" +
+                    crashSummary(error)
+                val old = if (hist.exists()) hist.readText().split("===== ").filter { it.isNotBlank() }.takeLast(2).map { "===== $it" } else emptyList()
+                hist.writeText((old + entry).joinToString("\n"))
                 val times = (recent + System.currentTimeMillis()).takeLast(5).joinToString(",")
                 prefs.edit().putString("crashTimes", times).commit()
             } catch (_: Throwable) {
@@ -100,6 +115,11 @@ object Diagnostics {
             error.printStackTrace(PrintWriter(sw))
             append(sw.toString().take(12_000))
         }
+        File(context.filesDir, HISTORY_FILE).takeIf { it.exists() }?.let {
+            appendLine()
+            appendLine("---- Recent crashes ----")
+            appendLine(it.readText().take(9000))
+        }
         File(context.filesDir, NONFATAL_FILE).takeIf { it.exists() }?.let {
             appendLine()
             appendLine("---- Handled problems ----")
@@ -113,7 +133,8 @@ object Diagnostics {
 
     /** This app's own recent log lines (apps can only read their own). */
     private fun ownLog(): String = try {
-        val p = Runtime.getRuntime().exec(arrayOf("logcat", "-d", "-t", "500", "--pid=${Process.myPid()}"))
+        // apps can read only their own logs; without --pid that includes the run that crashed
+        val p = Runtime.getRuntime().exec(arrayOf("logcat", "-d", "-b", "main,system,crash", "-t", "1500", "*:I"))
         p.inputStream.bufferedReader().use { it.readText() }
     } catch (e: Exception) {
         "(log unavailable: ${e.message})"

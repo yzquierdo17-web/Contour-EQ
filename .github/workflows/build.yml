@@ -41,7 +41,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api: [34, 35]
+        api: [34, 35, 36]
     name: ui-tests-android-${{ matrix.api }}
     steps:
       - uses: actions/checkout@v5
