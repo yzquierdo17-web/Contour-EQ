@@ -68,7 +68,8 @@ jobs:
         shell: bash
         run: |
           if [ ! -f uitest.log ]; then echo "::error::no uitest.log (emulator did not start?)"; exit 0; fi
-          ( grep -E "^e: |STEP|CRASH|SCREEN" uitest.log | cut -c1-3000 | head -12
+          set +e +o pipefail
+          ( grep -E "^e: |STEP|CRASH|SCREEN|FAILED|Exception" uitest.log | cut -c1-3000 | head -15
             grep -v "^\s*at " uitest.log | tail -30 | cut -c1-400 ) | while IFS= read -r line; do
             echo "::error::${line}"
           done
