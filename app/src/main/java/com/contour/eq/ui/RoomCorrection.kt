@@ -74,7 +74,7 @@ fun RoomCorrectionDialog(repo: Repository, device: OutputDevice, onDone: () -> U
                         listOf(
                             "Sit where you usually listen and hold the phone at ear height, mic toward the speaker.",
                             "Set the volume to your normal listening level.",
-                            "Keep the room quiet for about 20 seconds while tones play.",
+                            "Keep the room quiet for about 20 seconds while tones play. Other audio (YouTube, music) pauses and resumes after.",
                         ).forEachIndexed { i, t -> Text("${i + 1}. $t", color = TextDim, modifier = Modifier.padding(vertical = 3.dp)) }
                     }
                     is RoomStep.Measuring -> {

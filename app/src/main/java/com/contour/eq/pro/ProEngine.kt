@@ -17,7 +17,12 @@ import com.contour.eq.dsp.ProProcessor
  * everything together, or games and media separately when "split" is on (each lane
  * mixes into the output on its own track).
  */
-class ProEngine(private val projection: MediaProjection, split: Boolean) {
+class ProEngine(
+    private val projection: MediaProjection,
+    split: Boolean,
+    /** Apps not to capture: Contour itself and apps left alone (they aren't muted, so capturing them would double them). */
+    private val excludedUids: Set<Int> = emptySet(),
+) {
 
     class Lane(val name: String, val usages: IntArray) {
         val processor = ProProcessor(SAMPLE_RATE.toDouble())
@@ -46,6 +51,7 @@ class ProEngine(private val projection: MediaProjection, split: Boolean) {
         for (lane in lanes) {
             val cfg = AudioPlaybackCaptureConfiguration.Builder(projection).apply {
                 lane.usages.forEach { addMatchingUsage(it) }
+                (excludedUids + Process.myUid()).forEach { excludeUid(it) }
             }.build()
             val format = AudioFormat.Builder()
                 .setEncoding(AudioFormat.ENCODING_PCM_FLOAT)

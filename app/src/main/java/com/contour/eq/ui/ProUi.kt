@@ -144,6 +144,19 @@ fun ProEngineCard(repo: Repository, state: AppState) {
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 Text("About ${status.latencyMs} ms of delay; fine for music and video, noticeable in fast games.", color = TextDim, style = MaterialTheme.typography.bodySmall)
+                if (status.unmuted.isNotEmpty()) {
+                    val names = status.unmuted.map { ForegroundAppTracker.labelOf(context, it) }.distinct()
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        "Couldn't silence ${names.joinToString()}'s original sound, so you'd hear it twice (an echo). " +
+                            "Leave it alone and restart Pro to fix it.",
+                        color = Warn, style = MaterialTheme.typography.bodySmall,
+                    )
+                    DepthChip("Leave alone and restart", false, onClick = {
+                        repo.setPro { it.copy(excluded = it.excluded + status.unmuted) }
+                        ProEngineService.stop(context)
+                    })
+                }
                 Spacer(Modifier.height(8.dp))
                 DepthChip("Stop Pro engine", false, onClick = { ProEngineService.stop(context) })
             } else {

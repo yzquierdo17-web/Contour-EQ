@@ -62,13 +62,24 @@ class RoomMeasure(private val context: Context) {
         val minRec = AudioRecord.getMinBufferSize(sr, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
         val rec = AudioRecord(source, sr, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, max(minRec * 4, sr))
         val track = AudioTrack.Builder()
-            .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
+            .setAudioAttributes(
+                AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                    // test tones must never be re-played by the Pro engine (that doubles them: an echo)
+                    .setAllowedCapturePolicy(AudioAttributes.ALLOW_CAPTURE_BY_NONE)
+                    .build()
+            )
             .setAudioFormat(AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(sr).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
             .setTransferMode(AudioTrack.MODE_STATIC)
             .setBufferSizeInBytes(play.size * 2)
             .build()
 
         val recorded = ShortArray(total + ms(1500)) // room for Bluetooth delay
+        // Pause YouTube, music etc. for the measurement: the mic must hear only the test tones
+        val focus = android.media.AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE)
+            .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).build())
+            .build()
+        am.requestAudioFocus(focus)
+        kotlinx.coroutines.delay(600) // let players fade out
         try {
             track.write(play, 0, play.size)
             rec.startRecording()
@@ -87,6 +98,7 @@ class RoomMeasure(private val context: Context) {
             track.release()
             try { rec.stop() } catch (_: Exception) {}
             rec.release()
+            am.abandonAudioFocusRequest(focus) // players resume
         }
 
         // --- find the delay from the sync tone onset ---
@@ -108,7 +120,7 @@ class RoomMeasure(private val context: Context) {
         val noise = 20 * log10(RoomFit.goertzel(recorded, 0, ms(leadMs - 50), 1000.0, sr) + 1e-9)
         val quality = when {
             peak < 2.0 -> "Couldn't hear the speaker. Turn the volume up and hold the phone toward it."
-            mid - noise < 15 -> "It's quite noisy around you, so results may be rough. Try again somewhere quieter."
+            mid - noise < 15 -> "Other sound was playing or it's noisy around you, so results may be rough. Pause other audio and try again somewhere quieter."
             else -> null
         }
         Result(levels, quality)

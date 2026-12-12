@@ -76,7 +76,10 @@ class ProEngineService : Service() {
             }, Handler(Looper.getMainLooper()))
             projection = mp
             val s = repo.state.value
-            val e = ProEngine(mp, s.pro.split)
+            val excludedUids = s.pro.excluded.mapNotNull { pkg ->
+                try { packageManager.getPackageUid(pkg, 0) } catch (_: Exception) { null }
+            }.toSet()
+            val e = ProEngine(mp, s.pro.split, excludedUids)
             e.start()
             engine = e
             muter = SessionMuter(this, { repo.state.value.pro.excluded }, { e.ownSessions() })
@@ -111,7 +114,7 @@ class ProEngineService : Service() {
         scope.launch {
             while (isActive) {
                 val apps = try { muter?.tick() ?: emptyList() } catch (t: Throwable) { Diagnostics.nonFatal(this@ProEngineService, "mute", t); emptyList() }
-                repo.updateProStatus { it.copy(processed = apps) }
+                repo.updateProStatus { it.copy(processed = apps, unmuted = muter?.unmuted ?: emptyList()) }
                 delay(1200)
             }
         }

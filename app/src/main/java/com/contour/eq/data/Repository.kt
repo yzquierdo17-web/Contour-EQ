@@ -24,6 +24,8 @@ data class ProStatus(
     val processed: List<String> = emptyList(),
     val latencyMs: Int = 0,
     val error: String? = null,
+    /** Apps whose original couldn't be silenced, so they'd play twice. */
+    val unmuted: List<String> = emptyList(),
 )
 
 /** Live, non-persisted status published by the audio engine. */

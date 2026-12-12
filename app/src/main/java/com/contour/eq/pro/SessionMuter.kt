@@ -17,6 +17,9 @@ class SessionMuter(
     private val ownSessions: () -> Set<Int>,
 ) {
     private val muted = HashMap<Int, DynamicsProcessing>()
+    /** Apps whose original we couldn't silence (they'd be heard twice: an echo). */
+    var unmuted: List<String> = emptyList()
+        private set
     /** uid -> package names, cached. */
     private val pkgCache = HashMap<Int, List<String>>()
     private val myUid = Process.myUid()
@@ -37,8 +40,13 @@ class SessionMuter(
         val gone = muted.keys - want.keys
         for (s in gone) muted.remove(s)?.let { release(it) }
         // mute new ones
-        for ((s, _) in want) {
-            if (muted.containsKey(s)) continue
+        val failed = ArrayList<String>()
+        for ((s, info) in want) {
+            if (muted.containsKey(s)) {
+                // another app's effect can take a session over; then it isn't muted anymore
+                if (muted[s]?.hasControl() == false) failed += packagesOf(info.uid)
+                continue
+            }
             try {
                 val cfg = DynamicsProcessing.Config.Builder(
                     DynamicsProcessing.VARIANT_FAVOR_TIME_RESOLUTION, 2,
@@ -48,10 +56,13 @@ class SessionMuter(
                 dp.setInputGainAllChannelsTo(-100f)
                 dp.setEnabled(true)
                 muted[s] = dp
+                if (!dp.hasControl()) failed += packagesOf(info.uid)
             } catch (e: Throwable) {
                 Log.w("ContourPro", "Couldn't mute session $s", e)
+                failed += packagesOf(info.uid)
             }
         }
+        unmuted = failed.distinct()
         return want.values.filter { it.session in muted }.flatMap { packagesOf(it.uid) }.distinct()
     }
 
