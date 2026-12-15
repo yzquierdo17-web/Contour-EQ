@@ -212,6 +212,7 @@ fun MainScreen(repo: Repository, sharedLink: String? = null, onLinkHandled: () -
         return
     }
     if (sharedLink != null) ImportSharedDialog(sharedLink, repo, onLinkHandled)
+    WhatsNewOnUpdate(repo)
 
     // Crashed last time? Offer to send the report (nothing is sent automatically).
     var crash by remember { mutableStateOf(com.contour.eq.Diagnostics.pendingCrash(context)) }

@@ -190,6 +190,20 @@ data class AppState(
     /** Set when auto quality saw sustained dropped frames on this phone. */
     val autoLowDetected: Boolean = false,
     val pro: ProSettings = ProSettings(),
+    /** Version whose "What's new" was last shown. */
+    val lastSeenVersion: Int = 0,
+    /** Starred profile ids. */
+    val favorites: Set<String> = emptySet(),
+    /** Custom ordering of the profile list (ids); unlisted ones follow in default order. */
+    val profileOrder: List<String> = emptyList(),
+    /** Profile id -> folder name. */
+    val folders: Map<String, String> = emptyMap(),
+    /** Measurement-mic calibration (dB to subtract), from a file or the generic phone curve. */
+    val micCalibration: List<CurvePoint> = emptyList(),
+    val micCalibrationName: String? = null,
+    val genericPhoneMic: Boolean = true,
+    /** "auto", "en" or "es". */
+    val language: String = "auto",
 )
 
 /**

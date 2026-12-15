@@ -17,7 +17,7 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Every CI build gets a higher version so it installs as an update
         versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
-        versionName = "1.2." + (System.getenv("GITHUB_RUN_NUMBER") ?: "0")
+        versionName = "1.3." + (System.getenv("GITHUB_RUN_NUMBER") ?: "0")
     }
 
     // One permanent key (committed on purpose: personal sideloaded app) so every new

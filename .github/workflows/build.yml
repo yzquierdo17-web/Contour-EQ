@@ -73,3 +73,39 @@ jobs:
             grep -v "^\s*at " uitest.log | tail -30 | cut -c1-400 ) | while IFS= read -r line; do
             echo "::error::${line}"
           done
+
+  # Every build on main that passes all tests becomes a GitHub release the app can update to.
+  release:
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    needs: [build, ui-tests]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v5
+        with:
+          name: ContourEQ-apk
+          path: out
+      - name: Publish release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V="1.3.${{ github.run_number }}"
+          PREV=$(git tag --list 'v*' --sort=-version:refname | head -1)
+          if [ -n "$PREV" ]; then RANGE="$PREV..HEAD"; else RANGE="-15"; fi
+          # first line of each commit, skipping CI/test housekeeping
+          NOTES=$(git log $RANGE --no-merges --pretty='- %s' | grep -viE '^- (ci|ui test|test)[: ]' | head -40)
+          [ -z "$NOTES" ] && NOTES="- Improvements and fixes"
+          APP=$(find out -path '*app*' -name '*.apk' | head -1)
+          WEAR=$(find out -path '*wear*' -name '*.apk' | head -1)
+          AAB=$(find out -name '*.aab' | head -1)
+          cp "$APP" "ContourEQ-$V.apk"
+          FILES="ContourEQ-$V.apk"
+          if [ -n "$WEAR" ]; then cp "$WEAR" "ContourEQ-Wear-$V.apk"; FILES="$FILES ContourEQ-Wear-$V.apk"; fi
+          if [ -n "$AAB" ]; then cp "$AAB" "ContourEQ-$V.aab"; FILES="$FILES ContourEQ-$V.aab"; fi
+          printf "%s\n" "$NOTES" > notes.md
+          gh release create "v$V" $FILES --title "Contour EQ $V" --notes-file notes.md --target "$GITHUB_SHA"

@@ -194,6 +194,7 @@ fun EqScreen(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            item { UpdateBanner() }
             if (suggestion != null) {
                 item { SuggestionCard(repo, suggestion.first, suggestion.second, profiles) }
             }
@@ -359,6 +360,7 @@ private fun ParamBandCard(index: Int, band: ParamBand, onEdit: ((ParamBand) -> P
         )
         LabeledSlider(
             "Q (width)", ln(band.q / Q_MIN) / ln(Q_RATIO), String.format(Locale.US, "%.2f", band.q), 0.0..1.0,
+            info = "How wide the band is. Low Q (0.5–1) shapes a broad range gently; high Q (4+) targets a narrow spot, like one harsh frequency.",
             onChange = { t -> onEdit { it.copy(q = (Q_MIN * Q_RATIO.pow(t) * 100).roundToInt() / 100.0) } },
             exact = Exact(band.q, 0.1, 20.0, "Q") { q -> onEdit { it.copy(q = (q * 100).roundToInt() / 100.0) } },
         )

@@ -228,13 +228,15 @@ fun PowerButton(on: Boolean, onToggle: () -> Unit) {
 
 /** Card heading with its icon set into a small sunken socket. */
 @Composable
-fun IconTitle(icon: ImageVector, text: String, trailing: @Composable () -> Unit = {}) {
+fun IconTitle(icon: ImageVector, text: String, info: String? = null, trailing: @Composable () -> Unit = {}) {
     Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(34.dp).sunken(17.dp), contentAlignment = Alignment.Center) {
             Icon(icon, null, tint = Accent, modifier = Modifier.size(18.dp))
         }
         Spacer(Modifier.width(10.dp))
-        Text(text, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        Text(text, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        if (info != null) InfoTip(text, info)
+        Spacer(Modifier.weight(1f))
         trailing()
     }
 }

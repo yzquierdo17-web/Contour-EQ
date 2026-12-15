@@ -10,5 +10,6 @@ class ContourApp : Application() {
         super.onCreate()
         Diagnostics.install(this)
         com.contour.eq.service.Background.scheduleWatchdog(this)
+        com.contour.eq.update.Updates.scheduleChecks(this)
     }
 }

@@ -79,7 +79,7 @@ fun EffectsScreen(repo: Repository, profile: EqProfile, state: AppState, status:
                 IconTitle(Icons.Filled.VolumeUp, "Gain")
                 SwitchRow(
                     "Auto headroom", "Lowers volume by the biggest boost so nothing clips",
-                    profile.autoPreamp,
+                    profile.autoPreamp, info = "Boosting a band can push the loudest moments past the maximum, which distorts. Auto headroom turns the overall level down by exactly your biggest boost, so boosts stay clean. Turn the phone volume up a touch to compensate.",
                 ) { on -> edit { it.copy(autoPreamp = on) } }
                 LabeledSlider("Preamp", profile.preampDb, fmtDb(profile.preampDb), -15.0..6.0,
                     onChange = { v -> edit { it.copy(preampDb = r1(v)) } },
@@ -119,7 +119,7 @@ fun EffectsScreen(repo: Repository, profile: EqProfile, state: AppState, status:
                 IconTitle(Icons.Filled.Compress, "Volume leveler")
                 SwitchRow(
                     "Even out loudness", "Tames loud ads, quiet dialogue and sudden explosions",
-                    profile.leveler,
+                    profile.leveler, info = "A compressor: it turns loud parts down and quiet parts up so the level stays steady. Great for videos and night listening; keep it off for music you want dynamic.",
                 ) { on -> edit { it.copy(leveler = on) } }
                 LabeledSlider(
                     "Strength", profile.levelerStrength, "${(profile.levelerStrength * 100).roundToInt()}%", 0.0..1.0,
@@ -159,7 +159,7 @@ fun EffectsScreen(repo: Repository, profile: EqProfile, state: AppState, status:
                 SwitchRow(
                     "Loudness compensation",
                     "Restores bass and treble at low volume (now ${(volume * 100).roundToInt()}%)",
-                    profile.loudness,
+                    profile.loudness, info = "Our ears hear less bass and treble when it's quiet. This adds them back in proportion to how far the volume is down, so quiet listening still sounds full.",
                 ) { on -> edit { it.copy(loudness = on) } }
                 LabeledSlider(
                     "Strength", profile.loudnessStrength, "${(profile.loudnessStrength * 100).roundToInt()}%", 0.0..1.0,
@@ -171,7 +171,7 @@ fun EffectsScreen(repo: Repository, profile: EqProfile, state: AppState, status:
         item {
             SectionCard {
                 IconTitle(Icons.Filled.Shield, "Limiter")
-                SwitchRow("Limiter", "Catches peaks before they distort", profile.limiterEnabled) { on ->
+                SwitchRow("Limiter", "Catches peaks before they distort", profile.limiterEnabled, info = "A safety net that stops anything from going above the threshold. Leave it on; it only acts on the loudest peaks.") { on ->
                     edit { it.copy(limiterEnabled = on) }
                 }
                 LabeledSlider(
@@ -289,7 +289,7 @@ fun EffectsScreen(repo: Repository, profile: EqProfile, state: AppState, status:
                 SwitchRow(
                     "Global mode",
                     "Apply to all audio (games, browsers, any app). If music apps sound unchanged with this on, turn it off to process them directly.",
-                    state.globalMode,
+                    state.globalMode, info = "Global mode puts the EQ on Android's final mix, so every app is covered. Some phones don't allow it; then Contour processes music apps one by one instead.",
                 ) { repo.setGlobalMode(it) }
                 Spacer(Modifier.height(6.dp))
                 StatusLine("Service", if (status.running) "Running" else "Stopped", status.running)

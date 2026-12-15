@@ -64,7 +64,7 @@ fun ProEngineCard(repo: Repository, state: AppState) {
     }
 
     SectionCard {
-        IconTitle(Icons.Filled.Bolt, "Pro engine") {
+        IconTitle(Icons.Filled.Bolt, "Pro engine", info = "Normally Contour uses Android's built-in EQ effects. The Pro engine instead captures each app's audio, silences the original and plays its own processed copy. That allows effects Android's effects can't do, at the cost of a little delay.") {
             StatusPill(if (status.running) "On" else "Off", status.running)
         }
         Text(
@@ -179,10 +179,12 @@ fun ProEngineCard(repo: Repository, state: AppState) {
         val pro = state.pro
         LabeledSlider(
             "Crossfeed", pro.crossfeed, if (pro.crossfeed < 0.01) "Off" else "${(pro.crossfeed * 100).roundToInt()}%", 0.0..1.0,
+            info = "Headphones put each channel in only one ear, which can feel \"inside your head\". Crossfeed blends a little of each side into the other, like speakers in a room.",
             onChange = { v -> repo.setPro { it.copy(crossfeed = if (v < 0.03) 0.0 else (v * 100).roundToInt() / 100.0) } },
         )
         LabeledSlider(
             "Harmonic bass", pro.harmonics, if (pro.harmonics < 0.01) "Off" else "${(pro.harmonics * 100).roundToInt()}%", 0.0..1.0,
+            info = "Small drivers can't play deep bass. This adds the overtones of the bass, which your brain hears as the missing low notes: deeper-sounding bass without overloading the driver.",
             onChange = { v -> repo.setPro { it.copy(harmonics = if (v < 0.03) 0.0 else (v * 100).roundToInt() / 100.0) } },
         )
         LabeledSlider(

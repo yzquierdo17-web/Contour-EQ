@@ -454,12 +454,15 @@ fun LabeledSlider(
     enabled: Boolean = true,
     steps: Int = 0,
     exact: Exact? = null,
+    info: String? = null,
 ) {
     var typing by remember { mutableStateOf(false) }
     if (typing && exact != null) ExactDialog(title, exact) { typing = false }
     Column(Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(title, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+            Text(title, style = MaterialTheme.typography.bodyMedium)
+            if (info != null) InfoTip(title, info)
+            Spacer(Modifier.weight(1f))
             Text(
                 valueText,
                 color = if (enabled) Accent else TextDim,
@@ -480,13 +483,16 @@ fun LabeledSlider(
 }
 
 @Composable
-fun SwitchRow(title: String, subtitle: String? = null, checked: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
+fun SwitchRow(title: String, subtitle: String? = null, checked: Boolean, enabled: Boolean = true, info: String? = null, onChange: (Boolean) -> Unit) {
     Row(
         Modifier.fillMaxWidth().clickable(enabled = enabled) { onChange(!checked) }.padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(title, style = MaterialTheme.typography.bodyLarge)
+                if (info != null) InfoTip(title, info)
+            }
             if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = TextDim)
         }
         DepthSwitch(checked, onChange, enabled, label = title)

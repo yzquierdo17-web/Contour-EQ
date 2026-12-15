@@ -140,6 +140,7 @@ fun ProfilesScreen(repo: Repository, state: AppState, active: EqProfile, device:
                 modifier = Modifier.padding(start = 4.dp, top = 4.dp),
             )
         }
+        item { AboutCard() }
         item {
             SectionCard {
                 IconTitle(Icons.Filled.BugReport, "Help and feedback")
