@@ -17,6 +17,7 @@ import com.contour.eq.data.OutputKind
 class OutputDeviceMonitor(
     context: Context,
     private val onChange: (OutputDevice) -> Unit,
+    private val onDetails: (com.contour.eq.data.DeviceDetails?) -> Unit = {},
 ) {
     private val am = context.getSystemService(AudioManager::class.java)
     private val handler = Handler(Looper.getMainLooper())
@@ -61,6 +62,8 @@ class OutputDeviceMonitor(
         if (device != last) {
             last = device
             onChange(device)
+            val info = best?.first ?: outputs.firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }
+            onDetails(info?.let { detailsOf(it) })
         }
     }
 
@@ -74,6 +77,21 @@ class OutputDeviceMonitor(
             }
         }
     }
+
+    private fun detailsOf(info: AudioDeviceInfo) = com.contour.eq.data.DeviceDetails(
+        sampleRates = info.sampleRates.toList().sorted(),
+        formats = info.encodings.toList().mapNotNull {
+            when (it) {
+                android.media.AudioFormat.ENCODING_PCM_16BIT -> "16-bit"
+                android.media.AudioFormat.ENCODING_PCM_24BIT_PACKED -> "24-bit"
+                android.media.AudioFormat.ENCODING_PCM_32BIT -> "32-bit"
+                android.media.AudioFormat.ENCODING_PCM_FLOAT -> "32-bit float"
+                else -> null
+            }
+        }.distinct(),
+        channels = info.channelCounts.toList().distinct().sorted(),
+        mixerRate = am.getProperty(AudioManager.PROPERTY_OUTPUT_SAMPLE_RATE)?.toIntOrNull(),
+    )
 
     private fun rank(kind: OutputKind) = when (kind) {
         OutputKind.BLUETOOTH -> 3

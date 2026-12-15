@@ -14,6 +14,7 @@ import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.contour.eq.audio.ForegroundAppTracker
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -59,6 +60,7 @@ fun DevicesScreen(repo: Repository, state: AppState, current: OutputDevice) {
                     "Profile: " + repo.activeProfile(state, current).name +
                         if (state.deviceProfiles.containsKey(current.key)) "" else " (from ${current.kind.label} setting)",
                 ) { target = PickTarget.Device(current) }
+                DeviceDetailsLine(repo, current)
             }
         }
         item {
@@ -244,6 +246,38 @@ fun AppPickerDialog(onPick: (String, String) -> Unit, onDismiss: () -> Unit) {
             }
         },
     )
+}
+
+/** "Up to 384 kHz · 32-bit float · mixer 48 kHz · LDAC" for the current output. */
+@Composable
+private fun DeviceDetailsLine(repo: Repository, device: OutputDevice) {
+    val d by repo.deviceDetails.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    // Bluetooth codec: only readable with the Pro engine setup (DUMP permission)
+    val codec by produceState<String?>(null, device.key) {
+        value = if (device.kind == OutputKind.BLUETOOTH && com.contour.eq.pro.ShizukuSetup.proReady(context)) {
+            withContext(Dispatchers.IO) { bluetoothCodec() }
+        } else null
+    }
+    val details = d ?: return
+    fun khz(hz: Int) = if (hz % 1000 == 0) "${hz / 1000} kHz" else String.format(java.util.Locale.US, "%.1f kHz", hz / 1000.0)
+    val parts = listOfNotNull(
+        details.sampleRates.maxOrNull()?.let { "Up to ${khz(it)}" } ?: "Any sample rate",
+        details.formats.lastOrNull(),
+        details.channels.maxOrNull()?.let { if (it > 2) "$it channels" else null },
+        details.mixerRate?.let { "Android mixes at ${khz(it)}" },
+        codec,
+    )
+    Text(parts.joinToString(" · "), color = TextDim, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(start = 36.dp))
+}
+
+private fun bluetoothCodec(): String? = try {
+    val p = Runtime.getRuntime().exec(arrayOf("dumpsys", "bluetooth_manager"))
+    val text = p.inputStream.bufferedReader().use { it.readText() }
+    Regex("(?i)(?:current codec|codecName)[:=]\\s*([A-Za-z0-9_+ ]{2,20}?)(?:[,}\\n]|$)").find(text)?.groupValues?.get(1)?.trim()
+        ?.removePrefix("SOURCE_CODEC_TYPE_")?.uppercase()
+} catch (_: Exception) {
+    null
 }
 
 @Composable

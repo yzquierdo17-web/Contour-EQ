@@ -145,6 +145,13 @@ class ProProcessor(private val sampleRate: Double) {
 
     fun use(p: ProPlan) { pending = p }
 
+    companion object {
+        /** Latest output levels for the on-screen meter: linear peak before the limiter, RMS, and limiter reduction (dB). */
+        @Volatile var meterPeak = 0f
+        @Volatile var meterRms = 0f
+        @Volatile var meterReductionDb = 0f
+    }
+
     private fun swapIfPending() {
         val p = pending ?: return
         pending = null
@@ -158,7 +165,9 @@ class ProProcessor(private val sampleRate: Double) {
     fun process(buf: FloatArray, frames: Int) {
         swapIfPending()
         val p = plan
-        if (p.bypass) return
+        if (p.bypass) { measure(buf, frames, 0.0); return }
+        var blockPeak = 0.0
+        var minGain = 1.0
         val s = p.settings
         val harm = s.harmonics.coerceIn(0.0, 1.0)
         val cf = s.crossfeed.coerceIn(0.0, 1.0)
@@ -213,11 +222,25 @@ class ProProcessor(private val sampleRate: Double) {
             // limiter: instant attack, smooth release, never above the ceiling
             val ceiling = if (p.limiterOn) p.limiterCeiling else 1.0
             val x = max(abs(l), abs(r))
+            if (x > blockPeak) blockPeak = x
             var g = minOf(1.0, limGain / limRel)          // recover towards unity
             if (x * g > ceiling) g = ceiling / x           // then clamp this sample
             limGain = g
+            if (g < minGain) minGain = g
             buf[2 * i] = (l * limGain).toFloat()
             buf[2 * i + 1] = (r * limGain).toFloat()
         }
+        meterPeak = maxOf(meterPeak, blockPeak.toFloat())
+        meterReductionDb = maxOf(meterReductionDb, (-20 * kotlin.math.log10(minGain)).toFloat())
+        measure(buf, frames, -1.0)
+    }
+
+    /** RMS (and peak when [peak] < 0 is not given) of the block, for the meter. */
+    private fun measure(buf: FloatArray, frames: Int, peak: Double) {
+        var sum = 0.0
+        var pk = 0f
+        for (i in 0 until frames * 2) { val v = buf[i]; sum += v * v; val a = abs(v); if (a > pk) pk = a }
+        meterRms = maxOf(meterRms, kotlin.math.sqrt(sum / (frames * 2).coerceAtLeast(1)).toFloat())
+        if (peak >= 0) meterPeak = maxOf(meterPeak, pk)
     }
 }

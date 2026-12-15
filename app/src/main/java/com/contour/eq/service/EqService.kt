@@ -87,7 +87,7 @@ class EqService : Service() {
         audioManager = getSystemService(AudioManager::class.java)
         startAsForeground()
 
-        monitor = OutputDeviceMonitor(this) { repo.onDeviceChanged(it) }
+        monitor = OutputDeviceMonitor(this, { repo.onDeviceChanged(it) }, { repo.onDetails(it) })
         safely("device monitor") { monitor.start() }
 
         safely("session receiver") {
@@ -182,7 +182,10 @@ class EqService : Service() {
                     Applied(repo.effectiveProfile(s, device, app), vol, s.enabled && !bypass, s.enabled, device.name, label)
                 },
                 repo.sleepUntil,
-            ) { a, sleep ->
+                repo.preview,
+            ) { first, sleep, _ ->
+                // the blind test's preview (if any) is resolved inside effectiveProfile
+                val a = first.copy(profile = repo.effectiveProfile())
                 // While the sleep timer runs: gentle loudness + leveler so quiet listening stays clear
                 if (sleep != null) a.copy(profile = a.profile.copy(loudness = true, leveler = true, levelerStrength = maxOf(0.6, a.profile.levelerStrength))) else a
             }.distinctUntilChanged().collectLatest { a ->

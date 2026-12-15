@@ -230,6 +230,12 @@ fun EffectsScreen(repo: Repository, profile: EqProfile, state: AppState, status:
                         DepthChip(label, state.themeMode == id, onClick = { repo.setLook { it.copy(themeMode = id) } })
                     }
                 }
+                Text("Language", style = MaterialTheme.typography.bodyMedium)
+                Row(Modifier.padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(I18n.AUTO to "Phone language", I18n.EN to "English", I18n.ES to "Español").forEach { (id, label) ->
+                        DepthChip(label, state.language == id, onClick = { repo.setLook { it.copy(language = id) } })
+                    }
+                }
                 SwitchRow("High contrast", "Brighter text and edges", state.highContrast) { on ->
                     repo.setLook { it.copy(highContrast = on) }
                 }

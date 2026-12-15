@@ -54,9 +54,17 @@ fun EqScreen(
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var picking by remember { mutableStateOf(false) }
     var showSpectrum by rememberSaveable { mutableStateOf(false) }
+    var showMeter by rememberSaveable { mutableStateOf(false) }
+    var micFor by remember { mutableStateOf("") }
     val context = LocalContext.current
     val micLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        showSpectrum = granted
+        if (micFor == "meter") showMeter = granted else showSpectrum = granted
+    }
+    val levels by rememberOutputLevels(showMeter)
+    fun withMic(what: String, on: () -> Unit) {
+        if (com.contour.eq.pro.ProEngineService.running ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) on()
+        else { micFor = what; micLauncher.launch(Manifest.permission.RECORD_AUDIO) }
     }
     val spectrumState = rememberSpectrum(showSpectrum)
     val bypassed by repo.bypass.collectAsStateWithLifecycle()
@@ -131,14 +139,13 @@ fun EqScreen(
                         )
                     }
                     Spacer(Modifier.weight(1f))
-                    DepthChip(
-                        "Spectrum", showSpectrum,
-                        onClick = {
-                            if (showSpectrum) showSpectrum = false
-                            else if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) showSpectrum = true
-                            else micLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                        },
-                    )
+                    DepthChip("Meter", showMeter, onClick = { if (showMeter) showMeter = false else withMic("meter") { showMeter = true } })
+                    Spacer(Modifier.width(6.dp))
+                    DepthChip("Spectrum", showSpectrum, onClick = { if (showSpectrum) showSpectrum = false else withMic("spectrum") { showSpectrum = true } })
+                }
+                if (showMeter) {
+                    Spacer(Modifier.height(10.dp))
+                    OutputMeter(levels)
                 }
                 val built = remember(profile, correction, volume) { CurveBuilder.build(Repository.withCorrection(profile, correction), volume) }
                 Spacer(Modifier.height(6.dp))

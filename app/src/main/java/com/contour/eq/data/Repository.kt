@@ -17,6 +17,17 @@ import kotlinx.serialization.json.Json
 import java.io.File
 import java.util.UUID
 
+/** What the current output can do, read from Android. */
+data class DeviceDetails(
+    /** Supported sample rates in Hz (empty = any rate). */
+    val sampleRates: List<Int>,
+    /** Readable sample formats, e.g. "16-bit", "24-bit", "32-bit float". */
+    val formats: List<String>,
+    val channels: List<Int>,
+    /** Rate Android's mixer runs at, in Hz. */
+    val mixerRate: Int?,
+)
+
 /** Live status of the Pro engine. */
 data class ProStatus(
     val running: Boolean = false,
@@ -58,6 +69,10 @@ class Repository private constructor(context: Context) {
     private val _currentDevice = MutableStateFlow(OutputDevice("speaker", OutputKind.SPEAKER, "Phone speaker"))
     val currentDevice: StateFlow<OutputDevice> = _currentDevice.asStateFlow()
 
+    private val _details = MutableStateFlow<DeviceDetails?>(null)
+    val deviceDetails: StateFlow<DeviceDetails?> = _details.asStateFlow()
+    fun onDetails(d: DeviceDetails?) { _details.value = d }
+
     private val _volume = MutableStateFlow(1.0)
     val volume: StateFlow<Double> = _volume.asStateFlow()
 
@@ -83,6 +98,11 @@ class Repository private constructor(context: Context) {
     fun profile(id: String, s: AppState = _state.value): EqProfile =
         allProfiles(s).firstOrNull { it.id == id } ?: Presets.all.first()
 
+    /** A profile auditioned temporarily (blind A/B test); wins over everything while set. */
+    private val _preview = MutableStateFlow<String?>(null)
+    val preview: StateFlow<String?> = _preview.asStateFlow()
+    fun setPreview(id: String?) { _preview.value = id }
+
     /** True while a phone call or voice chat has the audio system in communication mode. */
     private val _inChat = MutableStateFlow(false)
     val inChat: StateFlow<Boolean> = _inChat.asStateFlow()
@@ -98,7 +118,8 @@ class Repository private constructor(context: Context) {
         if (s.perAppEnabled && app != null && s.appProfiles.containsKey(app)) app else null
 
     fun resolveProfileId(device: OutputDevice, s: AppState = _state.value, app: String? = _foregroundApp.value): String =
-        (if (chatOverride(s)) s.chatProfileId else null)
+        _preview.value
+            ?: (if (chatOverride(s)) s.chatProfileId else null)
             ?: overridingApp(s, app)?.let { s.appProfiles[it] }
             ?: s.deviceProfiles[device.key] ?: s.kindProfiles[device.kind] ?: s.defaultProfileId
 

@@ -192,6 +192,7 @@ private fun SafeModeBanner() {
 @Composable
 fun MainScreen(repo: Repository, sharedLink: String? = null, onLinkHandled: () -> Unit = {}) {
     val state by repo.state.collectAsStateWithLifecycle()
+    remember(state.language) { I18n.apply(state.language) }
     val device by repo.currentDevice.collectAsStateWithLifecycle()
     val status by repo.status.collectAsStateWithLifecycle()
     val volume by repo.volume.collectAsStateWithLifecycle()

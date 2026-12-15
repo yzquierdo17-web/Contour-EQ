@@ -32,6 +32,32 @@ object RoomFit {
     const val MAX_BOOST = 4.0
     const val MAX_CUT = -12.0
 
+    /**
+     * Typical phone-mic response (dB, relative to 1 kHz): weak in the deep bass, a slight lift
+     * in the presence range. Subtracted from measurements when no calibration file is loaded.
+     * It's an average, not your exact mic: for exact results import a measurement-mic file.
+     */
+    val GENERIC_PHONE_MIC = listOf(
+        com.contour.eq.data.CurvePoint(30.0, -12.0), com.contour.eq.data.CurvePoint(50.0, -7.0),
+        com.contour.eq.data.CurvePoint(80.0, -3.5), com.contour.eq.data.CurvePoint(120.0, -1.5),
+        com.contour.eq.data.CurvePoint(200.0, -0.5), com.contour.eq.data.CurvePoint(1000.0, 0.0),
+        com.contour.eq.data.CurvePoint(3000.0, 1.0), com.contour.eq.data.CurvePoint(6000.0, 2.0),
+        com.contour.eq.data.CurvePoint(10000.0, 1.0), com.contour.eq.data.CurvePoint(16000.0, -3.0),
+    )
+
+    /** Removes the mic's own colouring from measured levels. */
+    fun applyCalibration(levelsDb: DoubleArray, cal: List<com.contour.eq.data.CurvePoint>): DoubleArray =
+        if (cal.isEmpty()) levelsDb else DoubleArray(levelsDb.size) { levelsDb[it] - CurveBuilder.interpolateCurve(cal, FREQS[it]) }
+
+    /**
+     * Reads a calibration file: any text with "frequency  dB" pairs per line (miniDSP UMIK,
+     * Dayton, REW exports). Header lines and extra columns are ignored.
+     */
+    fun parseCalibration(text: String): List<com.contour.eq.data.CurvePoint> = text.lineSequence().mapNotNull { line ->
+        val nums = line.trim().replace('"', ' ').split(Regex("[\\s,;]+")).mapNotNull { it.toDoubleOrNull() }
+        if (nums.size >= 2 && nums[0] in 5.0..30000.0 && nums[1] in -60.0..60.0) com.contour.eq.data.CurvePoint(nums[0], nums[1]) else null
+    }.sortedBy { it.freq }.distinctBy { it.freq }.toList()
+
     /** Goertzel magnitude of [f] in samples[from, to). */
     fun goertzel(samples: ShortArray, from: Int, to: Int, f: Double, sr: Int): Double {
         val n = to - from

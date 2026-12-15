@@ -97,9 +97,9 @@ class ProEngineService : Service() {
     private fun watch(e: ProEngine) {
         // keep the DSP in sync with whatever is playing: device, app, profile, A/B, on/off
         scope.launch {
-            combine(repo.state, repo.currentDevice, repo.volume, repo.foregroundApp, repo.bypass) { s, device, vol, app, bypass ->
-                arrayOf(s, device, vol, app, bypass)
-            }.distinctUntilChanged { a, b -> a.contentEquals(b) }.collectLatest {
+            combine(listOf<kotlinx.coroutines.flow.Flow<Any?>>(repo.state, repo.currentDevice, repo.volume, repo.foregroundApp, repo.bypass, repo.preview)) {
+                it.toList()
+            }.distinctUntilChanged().collectLatest {
                 val s = repo.state.value
                 val device = repo.currentDevice.value
                 val active = s.enabled && !repo.bypass.value

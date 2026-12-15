@@ -58,6 +58,13 @@ object AutoEqParser {
             }.sortedBy { it.freq }
         }
 
+        // Plain two-column data (CSV from other apps, REW, measurement exports): frequency, dB
+        if (bands.isEmpty() && curve.isEmpty()) {
+            curve = text.lineSequence().mapNotNull { line ->
+                val nums = line.trim().split(Regex("[\\s,;\\t]+")).mapNotNull { it.toDoubleOrNull() }
+                if (nums.size >= 2 && nums[0] in 10.0..24000.0 && nums[1] in -40.0..40.0) CurvePoint(nums[0], nums[1]) else null
+            }.sortedBy { it.freq }.distinctBy { it.freq }.toList().takeIf { it.size >= 5 } ?: emptyList()
+        }
         if (bands.isEmpty() && curve.isEmpty()) {
             throw ParseException("No filters found. Paste the ParametricEQ.txt or GraphicEQ.txt text from AutoEQ.")
         }
@@ -70,6 +77,23 @@ object AutoEqParser {
             // AutoEQ already provides the right preamp.
             autoPreamp = preamp == 0.0,
         )
+    }
+
+    /**
+     * AutoEQ "GraphicEQ:" format (127 points), which Wavelet, JamesDSP and other AutoEQ-aware
+     * apps import. Includes the preamp, so the loudest point is at or below 0 dB.
+     */
+    fun exportGraphicEq(profile: EqProfile): String {
+        val pts = CurveBuilder.displayCurve(profile, 127, withPreamp = true)
+        return "GraphicEQ: " + pts.joinToString("; ") { (f, db) -> String.format(Locale.US, "%.0f %.1f", f, db) }
+    }
+
+    /** Frequency,dB table for spreadsheets and measurement tools. */
+    fun exportCsv(profile: EqProfile): String = buildString {
+        appendLine("frequency,gain_db")
+        CurveBuilder.displayCurve(profile, 200, withPreamp = true).forEach { (f, db) ->
+            appendLine(String.format(Locale.US, "%.1f,%.2f", f, db))
+        }
     }
 
     /** Exports a profile's parametric part back to Equalizer APO format. */
