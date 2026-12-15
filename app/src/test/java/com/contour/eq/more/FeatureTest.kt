@@ -71,8 +71,8 @@ class FeatureTest {
     }
 
     @Test fun csvImportsAsCurve() {
-        val p = AutoEqParser.parse("frequency,raw\n20,3\n1000,0\n10000,-2\n", "csv")
-        assertEquals(3, p.customCurve.size)
+        val p = AutoEqParser.parse("frequency,raw\n20,3\n100,1\n1000,0\n5000,1\n10000,-2\n", "csv")
+        assertEquals(5, p.customCurve.size)
         assertEquals(-2.0, p.customCurve.last().gainDb, 1e-9)
         assertTrue(AutoEqParser.exportCsv(p).startsWith("frequency,gain_db"))
     }
