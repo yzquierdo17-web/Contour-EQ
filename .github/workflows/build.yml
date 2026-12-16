@@ -128,7 +128,7 @@ jobs:
           PREV=$(git tag --list 'v*' --sort=-version:refname | head -1)
           if [ -n "$PREV" ]; then RANGE="$PREV..HEAD"; else RANGE="-15"; fi
           # first line of each commit, skipping CI/test housekeeping
-          NOTES=$(git log $RANGE --no-merges --pretty='- %s' | grep -viE '^- (ci|ui test|test)[: ]' | head -40)
+          NOTES=$(git log $RANGE --no-merges --pretty='- %s' | { grep -viE '^- (ci|ui test|test)[: ]' || true; } | head -40)
           [ -z "$NOTES" ] && NOTES="- Improvements and fixes"
           APP=$(find out -path '*app*' -name '*.apk' | head -1)
           WEAR=$(find out -path '*wear*' -name '*.apk' | head -1)
