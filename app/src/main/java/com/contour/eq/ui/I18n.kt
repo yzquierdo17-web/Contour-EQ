@@ -28,17 +28,30 @@ object I18n {
     const val AUTO = "auto"
     const val EN = "en"
     const val ES = "es"
+    const val PT = "pt"
+    const val FR = "fr"
 
-    var spanish by mutableStateOf(false)
+    /** Language picker: (setting, label in its own language). */
+    val CHOICES = listOf(AUTO to "Phone language", EN to "English", ES to "Español", PT to "Português", FR to "Français")
+
+    /** Active language code ("en" when untranslated). Compose state, so text updates live. */
+    var lang by mutableStateOf(EN)
         private set
 
+    private val MAPS: Map<String, Map<String, String>> by lazy { mapOf(ES to ES_MAP, PT to Translations.PT, FR to Translations.FR) }
+
     fun apply(setting: String, locale: Locale = Locale.getDefault()) {
-        spanish = setting == ES || (setting == AUTO && locale.language == "es")
+        val want = if (setting == AUTO) locale.language else setting
+        val next = if (want in setOf(ES, PT, FR)) want else EN
+        if (next != lang) lang = next
     }
 
-    fun tr(s: String): String = if (spanish) ES_MAP[s] ?: s else s
+    fun tr(s: String): String = if (lang == EN) s else MAPS[lang]?.get(s) ?: s
+
+    fun map(code: String): Map<String, String> = MAPS[code] ?: emptyMap()
 
     val ES_MAP: Map<String, String> = mapOf(
+        "Updates come from Google Play." to "Las actualizaciones llegan desde Google Play.",
         "  •  connected" to "  •  conectado",
         " (auto headroom)" to " (margen automático)",
         " (standing by: global mix already covers them)" to " (en espera: la mezcla global ya las cubre)",
@@ -390,9 +403,118 @@ object I18n {
         "Your sound, on every output" to "Tu sonido, en cada salida",
         "Your sounds" to "Tus sonidos",
         "Zero all faders" to "Poner todos los faders en cero",
-        "★ Favorites" to "★ Favoritos",        "Language" to "Idioma",
-        "English" to "English",
-        "Español" to "Español",
+        "★ Favorites" to "★ Favoritos",
+        "Add" to "Añadir",
+        "Add time rule" to "Añadir regla de horario",
+        "Allow notification access" to "Permitir acceso a notificaciones",
+        "Allow the microphone in Contour EQ to make this move with your music" to "Permite el micrófono en Contour EQ para que esto se mueva con tu música",
+        "Already in sync." to "Ya está sincronizado.",
+        "Android didn't allow the capture to start. Try Start again." to "Android no permitió iniciar la captura. Toca Iniciar otra vez.",
+        "Auto sweep" to "Barrido automático",
+        "Back up" to "Hacer copia",
+        "Backup" to "Copia de seguridad",
+        "Band finder" to "Buscador de bandas",
+        "Bands cut only when that range gets loud." to "Las bandas recortan solo cuando ese rango suena fuerte.",
+        "Both phones need Contour EQ and the same Wi-Fi. Profiles, favorites, folders and headphone corrections are merged both ways; the newest edit of each profile wins. Nothing goes to the internet." to "Ambos teléfonos necesitan Contour EQ y la misma red Wi-Fi. Los perfiles, favoritos, carpetas y correcciones de audífonos se combinan en ambos sentidos; gana la edición más reciente de cada perfil. Nada sale a internet.",
+        "By genre" to "Por género",
+        "By time" to "Por horario",
+        "Change profile" to "Cambiar perfil",
+        "Choose a profile" to "Elige un perfil",
+        "Classical" to "Clásica",
+        "Contour Pro engine" to "Motor Pro de Contour",
+        "Convolution" to "Convolución",
+        "Couldn't check for updates. Check your connection." to "No se pudieron buscar actualizaciones. Revisa tu conexión.",
+        "Couldn't connect to the other phone." to "No se pudo conectar con el otro teléfono.",
+        "Couldn't find the other phone. Both need to be on the same Wi-Fi, with Sync open on the other one." to "No se encontró el otro teléfono. Ambos deben estar en la misma Wi-Fi, con Sincronizar abierto en el otro.",
+        "Couldn't hear the speaker. Turn the volume up and hold the phone toward it." to "No se escuchó la bocina. Sube el volumen y apunta el teléfono hacia ella.",
+        "Couldn't open the file" to "No se pudo abrir el archivo",
+        "Couldn't read that file" to "No se pudo leer ese archivo",
+        "Cut here" to "Recortar aquí",
+        "Dynamic EQ" to "EQ dinámico",
+        "Each band turns down only while that frequency is too loud, then lets go. It tames harsh \"s\" sounds, shrill peaks and boom without dulling the rest of the time." to "Cada banda baja solo mientras esa frecuencia suena demasiado fuerte y luego se suelta. Controla las \"s\" ásperas, los picos chillones y el retumbe sin apagar el sonido el resto del tiempo.",
+        "Ends" to "Termina",
+        "Enter a code" to "Introducir un código",
+        "Equalizer running" to "Ecualizador activo",
+        "File" to "Archivo",
+        "Find" to "Buscar",
+        "For example a night profile from 11 pm to 7 am." to "Por ejemplo, un perfil nocturno de 11 pm a 7 am.",
+        "Hip hop" to "Hip hop",
+        "Hip hop, Rock, Podcast…" to "Hip hop, Rock, Podcast…",
+        "How loud that range must get before the band starts cutting. Lower = it acts more often." to "Qué tan fuerte debe sonar ese rango antes de que la banda empiece a recortar. Más bajo = actúa más seguido.",
+        "Impulse response" to "Respuesta al impulso",
+        "Install was cancelled" to "Se canceló la instalación",
+        "Keep profiles the same on two phones over Wi-Fi." to "Mantén los perfiles iguales en dos teléfonos por Wi-Fi.",
+        "Keeps Contour EQ active for all audio outputs" to "Mantiene Contour EQ activo en todas las salidas de audio",
+        "Language" to "Idioma",
+        "Live notification" to "Notificación en vivo",
+        "Load WAV" to "Cargar WAV",
+        "Load a WAV impulse response. Needs the Pro engine." to "Carga una respuesta al impulso WAV. Necesita el motor Pro.",
+        "Loading…" to "Cargando…",
+        "Loads an impulse response (a WAV file) — the same files JamesDSP and Viper use — to apply a room, a speaker simulation or an exact headphone correction. Up to about a third of a second long; longer files are shortened." to "Carga una respuesta al impulso (un archivo WAV), los mismos archivos que usan JamesDSP y Viper, para aplicar una sala, una simulación de bocina o una corrección exacta de audífonos. Hasta un tercio de segundo; los archivos más largos se recortan.",
+        "Max cut" to "Recorte máximo",
+        "Missing profile" to "Perfil faltante",
+        "Mix" to "Mezcla",
+        "Narrow" to "Estrecho",
+        "Needs Android 16" to "Requiere Android 16",
+        "Needs notification access to see what's playing" to "Necesita acceso a notificaciones para ver qué suena",
+        "No phone connected. Try again." to "Ningún teléfono se conectó. Intenta de nuevo.",
+        "Not a WAV file" to "No es un archivo WAV",
+        "Nothing tagged playing" to "Nada etiquetado sonando",
+        "On the other phone: Profiles → Sync → Enter a code." to "En el otro teléfono: Perfiles → Sincronizar → Introducir un código.",
+        "Other sound was playing or it's noisy around you, so results may be rough. Pause other audio and try again somewhere quieter." to "Había otro sonido o hay ruido alrededor, así que el resultado puede ser impreciso. Pausa el otro audio e inténtalo en un lugar más silencioso.",
+        "Pause EQ" to "Pausar EQ",
+        "Paused" to "En pausa",
+        "Play some music, then slide slowly. A boost moves with the slider: where it sounds harsh or boomy, the music already has too much there." to "Pon música y desliza despacio. Un refuerzo se mueve con el control: donde suene áspero o retumbe, la música ya tiene demasiado ahí.",
+        "Podcast" to "Podcast",
+        "Preset ▶" to "Preajuste ▶",
+        "Processing your apps' audio" to "Procesando el audio de tus apps",
+        "Profile in the status bar chip and on the lock screen" to "Perfil en el chip de la barra de estado y en la pantalla de bloqueo",
+        "Reads the genre the music app reports for the current song. Not every app tags genres (Spotify often doesn't); podcasts are detected in most podcast apps. Contour only reads the playing track, not your notifications." to "Lee el género que informa la app de música para la canción actual. No todas las apps etiquetan géneros (Spotify a menudo no); los podcasts se detectan en la mayoría de apps de podcasts. Contour solo lee la pista que suena, no tus notificaciones.",
+        "Replace" to "Reemplazar",
+        "Reset custom target" to "Restablecer objetivo personalizado",
+        "Resume EQ" to "Reanudar EQ",
+        "Rock" to "Rock",
+        "Room:" to "Sala:",
+        "Rules that pick a profile automatically. Order of priority: voice chat, then per-app profiles, then genre, then time, then the device's own profile." to "Reglas que eligen un perfil automáticamente. Prioridad: chat de voz, luego perfiles por app, luego género, luego horario y luego el perfil del dispositivo.",
+        "Safe mode · open the app" to "Modo seguro · abre la app",
+        "Save every profile, device and app assignment to a file, or restore one (replaces what's here)." to "Guarda todos los perfiles y asignaciones de dispositivos y apps en un archivo, o restaura uno (reemplaza lo actual).",
+        "Show my code" to "Mostrar mi código",
+        "Smart switching" to "Cambio inteligente",
+        "Starting…" to "Iniciando…",
+        "Starts" to "Empieza",
+        "Stop Pro" to "Detener Pro",
+        "Stop sweep" to "Detener barrido",
+        "Sync with another phone" to "Sincronizar con otro teléfono",
+        "Tap to update" to "Toca para actualizar",
+        "That code didn't match. Check the code on the other phone." to "Ese código no coincide. Revisa el código en el otro teléfono.",
+        "That file is too big for an impulse response" to "Ese archivo es demasiado grande para una respuesta al impulso",
+        "The file has no audio" to "El archivo no tiene audio",
+        "Unsupported WAV file" to "Archivo WAV no compatible",
+        "Updates" to "Actualizaciones",
+        "Use a 16/24/32-bit or float WAV" to "Usa un WAV de 16/24/32 bits o flotante",
+        "Visualizer unavailable" to "Visualizador no disponible",
+        "Wide" to "Ancho",
+        "Works with the Pro engine (start it above). Saved in this profile." to "Funciona con el motor Pro (inícialo arriba). Se guarda en este perfil.",
+        "Your own target: how much more or less of each range than Harman." to "Tu propio objetivo: cuánto más o menos de cada rango que Harman.",
+        "◀ Preset" to "◀ Preajuste",
+        "Done" to "Listo",
+        "Sync" to "Sincronizar",
+        "4-digit code" to "Código de 4 dígitos",
+        "Address (optional)" to "Dirección (opcional)",
+        "Synced." to "Sincronizado.",
+        "profiles updated" to "perfiles actualizados",
+        "Address (if it isn't found):" to "Dirección (si no se encuentra):",
+        "idle" to "inactiva",
+        "Band" to "Banda",
+        "Sub bass" to "Subgraves",
+        "Bass" to "Graves",
+        "Low mids" to "Medios bajos",
+        "Mids" to "Medios",
+        "Presence" to "Presencia",
+        "Air" to "Aire",
+        "De-ess" to "De-esser",
+        "Harsh peaks" to "Picos ásperos",
+        "Boom control" to "Control de retumbe",
         "Phone language" to "Idioma del teléfono",
     )
 }
@@ -421,3 +543,6 @@ fun Text(
     I18n.tr(text), modifier, color, fontSize, fontStyle, fontWeight, fontFamily, letterSpacing,
     textDecoration, textAlign, lineHeight, overflow, softWrap, maxLines, minLines, onTextLayout, style,
 )
+
+/** Translate a fixed string outside Compose (notifications, tile, widget). */
+fun tr(s: String): String = I18n.tr(s)

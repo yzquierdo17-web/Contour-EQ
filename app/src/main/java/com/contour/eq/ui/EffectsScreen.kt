@@ -47,6 +47,12 @@ fun EffectsScreen(repo: Repository, profile: EqProfile, state: AppState, status:
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { ProEngineCard(repo, state) }
         item {
+            val pro by repo.proStatus.collectAsStateWithLifecycle()
+            DynamicEqCard(repo, profile, pro.running)
+        }
+        item { ConvolutionCard(repo, state) }
+        item { SmartSwitchingCard(repo, state) }
+        item {
             SectionCard {
                 IconTitle(Icons.Filled.Bedtime, "Sleep timer")
                 val until = sleepUntil
@@ -231,11 +237,17 @@ fun EffectsScreen(repo: Repository, profile: EqProfile, state: AppState, status:
                     }
                 }
                 Text("Language", style = MaterialTheme.typography.bodyMedium)
-                Row(Modifier.padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(I18n.AUTO to "Phone language", I18n.EN to "English", I18n.ES to "Español").forEach { (id, label) ->
+                Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    I18n.CHOICES.forEach { (id, label) ->
                         DepthChip(label, state.language == id, onClick = { repo.setLook { it.copy(language = id) } })
                     }
                 }
+                SwitchRow(
+                    "Live notification",
+                    if (android.os.Build.VERSION.SDK_INT >= 36) "Profile in the status bar chip and on the lock screen" else "Needs Android 16",
+                    state.liveNotification,
+                    enabled = android.os.Build.VERSION.SDK_INT >= 36,
+                ) { on -> repo.setLook { it.copy(liveNotification = on) } }
                 SwitchRow("High contrast", "Brighter text and edges", state.highContrast) { on ->
                     repo.setLook { it.copy(highContrast = on) }
                 }

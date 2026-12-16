@@ -1,5 +1,7 @@
 package com.contour.eq.pro
 
+import com.contour.eq.ui.tr
+
 import android.app.Activity
 import android.app.Notification
 import android.app.NotificationChannel
@@ -94,20 +96,36 @@ class ProEngineService : Service() {
         return START_NOT_STICKY
     }
 
+    private var irCache: Pair<String, com.contour.eq.dsp.IrKernel?>? = null
+
+    /** The loaded impulse response, prepared once per file. */
+    private fun irKernel(s: com.contour.eq.data.ProSettings): com.contour.eq.dsp.IrKernel? {
+        val name = s.irName ?: return null
+        val f = Impulse.file(this)
+        val key = "$name|${f.lastModified()}"
+        irCache?.let { if (it.first == key) return it.second }
+        val k = try { Impulse.kernel(f, name, ProEngine.SAMPLE_RATE.toDouble()) } catch (t: Throwable) {
+            Diagnostics.nonFatal(this, "ir", t); null
+        }
+        irCache = key to k
+        return k
+    }
+
     private fun watch(e: ProEngine) {
         // keep the DSP in sync with whatever is playing: device, app, profile, A/B, on/off
         scope.launch {
-            combine(listOf<kotlinx.coroutines.flow.Flow<Any?>>(repo.state, repo.currentDevice, repo.volume, repo.foregroundApp, repo.bypass, repo.preview)) {
+            combine(listOf<kotlinx.coroutines.flow.Flow<Any?>>(repo.state, repo.currentDevice, repo.volume, repo.foregroundApp, repo.bypass, repo.liveInputs)) {
                 it.toList()
             }.distinctUntilChanged().collectLatest {
                 val s = repo.state.value
                 val device = repo.currentDevice.value
                 val active = s.enabled && !repo.bypass.value
                 val correction = repo.correctionFor(device, s)
-                val media = repo.activeProfile(s, device)
-                e.setPlan("media", if (active) ProPlan.build(media, correction, repo.volume.value, s.pro, ProEngine.SAMPLE_RATE.toDouble()) else ProPlan.PASS)
+                val media = repo.withFinder(repo.activeProfile(s, device))
+                val ir = irKernel(s.pro)
+                e.setPlan("media", if (active) ProPlan.build(media, correction, repo.volume.value, s.pro, ProEngine.SAMPLE_RATE.toDouble(), ir) else ProPlan.PASS)
                 val game = s.pro.gameProfileId?.let { repo.profile(it, s) } ?: media
-                e.setPlan("game", if (active) ProPlan.build(game, correction, repo.volume.value, s.pro, ProEngine.SAMPLE_RATE.toDouble()) else ProPlan.PASS)
+                e.setPlan("game", if (active) ProPlan.build(game, correction, repo.volume.value, s.pro, ProEngine.SAMPLE_RATE.toDouble(), ir) else ProPlan.PASS)
             }
         }
         // mute originals of the apps we're processing; refresh as apps start and stop
@@ -145,17 +163,17 @@ class ProEngineService : Service() {
 
     private fun buildNotification(): Notification {
         val nm = getSystemService(NotificationManager::class.java)
-        nm.createNotificationChannel(NotificationChannel(CHANNEL, "Pro engine", NotificationManager.IMPORTANCE_LOW))
+        nm.createNotificationChannel(NotificationChannel(CHANNEL, tr("Pro engine"), NotificationManager.IMPORTANCE_LOW))
         val open = PendingIntent.getActivity(this, 20, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         val stop = PendingIntent.getService(this, 21, Intent(this, ProEngineService::class.java).setAction(ACTION_STOP), PendingIntent.FLAG_IMMUTABLE)
         val n: Notification = NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_eq)
-            .setContentTitle("Contour Pro engine")
-            .setContentText("Processing your apps' audio")
+            .setContentTitle(tr("Contour Pro engine"))
+            .setContentText(tr("Processing your apps' audio"))
             .setContentIntent(open)
             .setOngoing(true)
             .setSilent(true)
-            .addAction(0, "Stop Pro", stop)
+            .addAction(0, tr("Stop Pro"), stop)
             .build()
         return n
     }

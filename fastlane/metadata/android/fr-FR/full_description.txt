@@ -1,0 +1,24 @@
+Contour EQ façonne le son de toutes les applis de votre téléphone et retient un son différent pour chaque sortie : casque Bluetooth, DAC USB, écouteurs filaires ou haut-parleur. Branchez, et le son change tout seul.
+
+<b>Un casque qui sonne juste</b>
+• AutoEQ : corrections pour plus de 8 800 casques et intras mesurés en laboratoire, trouvées automatiquement à la connexion
+• Choisissez une cible (Harman, Neutre, Chaud, Brillant, Fan de basses) ou créez la vôtre
+• Test auditif : adaptez le son à votre oreille gauche et droite
+• Correction de pièce pour les enceintes, avec le micro
+
+<b>Outils Pro</b>
+• EQ graphique 10 bandes et bandes paramétriques illimitées à déplacer sur le graphique
+• EQ dynamique, détecteur de bande et convolution par réponses impulsionnelles (WAV)
+• Limiteur, marge auto, loudness, niveleur de volume, amplificateur de basses
+• Moteur Pro (facultatif, via Shizuku) : crossfeed, basses harmoniques, largeur stéréo, son séparé pour les jeux
+
+<b>Changement intelligent</b>
+• Profils par appli, mode chat vocal et règles par horaire et genre musical
+
+<b>Au quotidien</b>
+• Vumètre avec témoin de saturation, spectre en direct et fond d'écran visualiseur 3D
+• Test A/B à l'aveugle, partage par QR code, export vers Equalizer APO, Wavelet/JamesDSP ou CSV
+• Synchronisez vos profils avec votre autre téléphone en Wi-Fi
+• Tuile de réglages rapides, widget, Wear OS, minuteur de sommeil
+
+Sans compte, sans pub, sans pistage. Votre audio ne quitte jamais votre téléphone.

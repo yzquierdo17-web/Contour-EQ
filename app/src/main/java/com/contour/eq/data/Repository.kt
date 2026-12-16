@@ -5,7 +5,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.debounce
@@ -103,6 +105,34 @@ class Repository private constructor(context: Context) {
     val preview: StateFlow<String?> = _preview.asStateFlow()
     fun setPreview(id: String?) { _preview.value = id }
 
+    /** Band finder: a narrow boost swept across the spectrum, layered on what's playing (never saved). */
+    private val _finder = MutableStateFlow<ParamBand?>(null)
+    val finder: StateFlow<ParamBand?> = _finder.asStateFlow()
+    fun setFinder(b: ParamBand?) { _finder.value = b }
+    fun withFinder(p: EqProfile): EqProfile = _finder.value?.let { p.copy(paramBands = p.paramBands + it) } ?: p
+
+    /** Genre of what's playing now (from the media app), when genre switching is on. */
+    private val _genre = MutableStateFlow<String?>(null)
+    val genre: StateFlow<String?> = _genre.asStateFlow()
+    fun onGenre(g: String?) { _genre.value = g?.trim()?.takeIf { it.isNotEmpty() } }
+
+    /** Current (day of week, minute of day); ticked every minute by the service for time rules. */
+    private val _clock = MutableStateFlow(nowClock())
+    val clock: StateFlow<Pair<Int, Int>> = _clock.asStateFlow()
+    fun tickClock() { _clock.value = nowClock() }
+
+    /** Everything besides [state] that can change what plays; engines watch this. */
+    val liveInputs: Flow<Any?> = combine(_preview, _finder, _genre, _clock) { a, b, c, d -> listOf(a, b, c, d) }
+
+    fun genreProfile(s: AppState = _state.value, g: String? = _genre.value): String? {
+        if (!s.genreEnabled || g == null) return null
+        val lower = g.lowercase()
+        return s.genreRules.firstOrNull { it.keyword.isNotBlank() && lower.contains(it.keyword.lowercase().trim()) }?.profileId
+    }
+
+    fun timeProfile(s: AppState = _state.value, c: Pair<Int, Int> = _clock.value): String? =
+        s.timeRules.firstOrNull { it.matches(c.first, c.second) }?.profileId
+
     /** True while a phone call or voice chat has the audio system in communication mode. */
     private val _inChat = MutableStateFlow(false)
     val inChat: StateFlow<Boolean> = _inChat.asStateFlow()
@@ -121,7 +151,11 @@ class Repository private constructor(context: Context) {
         _preview.value
             ?: (if (chatOverride(s)) s.chatProfileId else null)
             ?: overridingApp(s, app)?.let { s.appProfiles[it] }
+            ?: genreProfile(s)?.takeIf { exists(it, s) }
+            ?: timeProfile(s)?.takeIf { exists(it, s) }
             ?: s.deviceProfiles[device.key] ?: s.kindProfiles[device.kind] ?: s.defaultProfileId
+
+    private fun exists(id: String, s: AppState) = Presets.all.any { it.id == id } || s.profiles.any { it.id == id }
 
     fun activeProfile(
         s: AppState = _state.value,
@@ -137,7 +171,7 @@ class Repository private constructor(context: Context) {
         s: AppState = _state.value,
         device: OutputDevice = _currentDevice.value,
         app: String? = _foregroundApp.value,
-    ): EqProfile = withCorrection(activeProfile(s, device, app), correctionFor(device, s))
+    ): EqProfile = withCorrection(withFinder(activeProfile(s, device, app)), correctionFor(device, s))
 
     fun setCorrection(deviceKey: String, c: Correction?) = _state.update { s ->
         s.copy(
@@ -167,6 +201,7 @@ class Repository private constructor(context: Context) {
             if (current.builtIn && chatOverride(s)) {
                 val copy = transform(current).copy(
                     id = UUID.randomUUID().toString(), name = "${current.name} – voice chat", builtIn = false, basedOn = current.id,
+                    updatedAt = System.currentTimeMillis(),
                 )
                 s.copy(profiles = s.profiles + copy, chatProfileId = copy.id)
             } else if (current.builtIn) {
@@ -176,6 +211,7 @@ class Repository private constructor(context: Context) {
                     name = "${current.name} – ${appKey?.substringAfterLast('.') ?: device.name}",
                     builtIn = false,
                     basedOn = current.id,
+                    updatedAt = System.currentTimeMillis(),
                 )
                 if (appKey != null) {
                     s.copy(profiles = s.profiles + copy, appProfiles = s.appProfiles + (appKey to copy.id))
@@ -183,7 +219,7 @@ class Repository private constructor(context: Context) {
                     s.copy(profiles = s.profiles + copy, deviceProfiles = s.deviceProfiles + (device.key to copy.id))
                 }
             } else {
-                s.copy(profiles = s.profiles.map { if (it.id == current.id) transform(it) else it })
+                s.copy(profiles = s.profiles.map { if (it.id == current.id) transform(it).copy(updatedAt = System.currentTimeMillis()) else it })
             }
         }
     }
@@ -315,7 +351,7 @@ class Repository private constructor(context: Context) {
         val device = _currentDevice.value
         _state.update { s ->
             s.copy(
-                profiles = s.profiles + p.copy(builtIn = false),
+                profiles = s.profiles.filterNot { it.id == p.id } + p.copy(builtIn = false, updatedAt = System.currentTimeMillis()),
                 deviceProfiles = if (assignToCurrent) s.deviceProfiles + (device.key to p.id) else s.deviceProfiles,
             )
         }
@@ -323,18 +359,19 @@ class Repository private constructor(context: Context) {
 
     fun duplicate(id: String): EqProfile {
         val src = profile(id)
-        val copy = src.copy(id = UUID.randomUUID().toString(), name = "${src.name} copy", builtIn = false)
+        val copy = src.copy(id = UUID.randomUUID().toString(), name = "${src.name} copy", builtIn = false, updatedAt = System.currentTimeMillis())
         _state.update { it.copy(profiles = it.profiles + copy) }
         return copy
     }
 
     fun rename(id: String, name: String) = _state.update { s ->
-        s.copy(profiles = s.profiles.map { if (it.id == id) it.copy(name = name) else it })
+        s.copy(profiles = s.profiles.map { if (it.id == id) it.copy(name = name, updatedAt = System.currentTimeMillis()) else it })
     }
 
     fun delete(id: String) = _state.update { s ->
         s.copy(
             profiles = s.profiles.filterNot { it.id == id },
+            deletedProfiles = s.deletedProfiles + id,
             deviceProfiles = s.deviceProfiles.filterValues { it != id },
             kindProfiles = s.kindProfiles.filterValues { it != id },
             appProfiles = s.appProfiles.filterValues { it != id },
@@ -400,6 +437,26 @@ class Repository private constructor(context: Context) {
     }
     fun updateStatus(f: (EngineStatus) -> EngineStatus) = _status.update(f)
 
+    /** What phone-to-phone sync sends: profiles and the things that go with them. */
+    fun syncPayload(): String = json.encodeToString(AppState.serializer(), _state.value.let { s ->
+        AppState(
+            profiles = s.profiles, favorites = s.favorites, folders = s.folders,
+            deviceCorrections = s.deviceCorrections, appProfiles = s.appProfiles, deletedProfiles = s.deletedProfiles,
+        )
+    })
+
+    /** Merges another phone's payload; returns how many profiles were added or updated. */
+    fun mergeSync(text: String): Int {
+        val other = json.decodeFromString(AppState.serializer(), text)
+        var changed = 0
+        _state.update { s ->
+            val merged = Sync.merge(s, other)
+            changed = merged.second
+            merged.first
+        }
+        return changed
+    }
+
     // ---- persistence ----------------------------------------------------
 
     private fun load(): AppState = try {
@@ -441,7 +498,7 @@ class Repository private constructor(context: Context) {
         fun withCorrection(p: EqProfile, c: Correction?): EqProfile {
             if (c == null || !c.enabled) return p
             return p.copy(
-                paramBands = c.bands + Targets.bands(c.target, c.targetBass, c.targetTilt) + p.paramBands,
+                paramBands = c.bands + c.targetBands() + p.paramBands,
                 customCurve = com.contour.eq.dsp.CurveBuilder.mergeCurves(c.curve, p.customCurve),
                 // Auto headroom already covers the correction's boosts; otherwise honour its preamp.
                 preampDb = p.preampDb + if (p.autoPreamp) 0.0 else c.preampDb,
@@ -453,5 +510,36 @@ class Repository private constructor(context: Context) {
             instance ?: synchronized(this) {
                 instance ?: Repository(context.applicationContext).also { instance = it }
             }
+    }
+}
+
+/** (Calendar.DAY_OF_WEEK, minutes after midnight) right now. */
+fun nowClock(): Pair<Int, Int> {
+    val c = java.util.Calendar.getInstance()
+    return c.get(java.util.Calendar.DAY_OF_WEEK) to (c.get(java.util.Calendar.HOUR_OF_DAY) * 60 + c.get(java.util.Calendar.MINUTE))
+}
+
+/** Pure merge rules for phone-to-phone sync (unit-tested). */
+object Sync {
+    /** Newest copy of each profile wins; deletions on either phone stick; maps are unioned (this phone wins ties). */
+    fun merge(mine: AppState, other: AppState): Pair<AppState, Int> {
+        val deleted = mine.deletedProfiles + other.deletedProfiles
+        val byId = LinkedHashMap<String, EqProfile>()
+        mine.profiles.forEach { byId[it.id] = it }
+        var changed = 0
+        other.profiles.forEach { p ->
+            val cur = byId[p.id]
+            if (cur == null || p.updatedAt > cur.updatedAt) { byId[p.id] = p.copy(builtIn = false); changed++ }
+        }
+        deleted.forEach { if (byId.remove(it) != null && mine.profiles.any { p -> p.id == it }) changed++ }
+        val alive = byId.keys
+        return mine.copy(
+            profiles = byId.values.toList(),
+            deletedProfiles = deleted,
+            favorites = (mine.favorites + other.favorites).filterTo(HashSet()) { it in alive || it.startsWith("preset.") },
+            folders = other.folders + mine.folders,
+            deviceCorrections = other.deviceCorrections + mine.deviceCorrections,
+            appProfiles = other.appProfiles + mine.appProfiles,
+        ) to changed
     }
 }

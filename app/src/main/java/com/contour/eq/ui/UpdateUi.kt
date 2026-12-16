@@ -32,6 +32,7 @@ private fun startUpdate(context: android.content.Context, scope: kotlinx.corouti
 /** Banner at the top of the EQ tab when a newer version is out. */
 @Composable
 fun UpdateBanner() {
+    if (!Updates.enabled) return
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val st by Updates.state.collectAsStateWithLifecycle()
@@ -82,7 +83,7 @@ fun AboutCard() {
                 is Updates.State.Downloading -> "Downloading ${s.release.versionName}…"
                 is Updates.State.Installing -> "Installing…"
                 is Updates.State.Failed -> s.message
-                Updates.State.Idle -> "Updates are checked automatically twice a day."
+                Updates.State.Idle -> if (Updates.enabled) "Updates are checked automatically twice a day." else "Updates come from Google Play."
             },
             color = TextDim, style = MaterialTheme.typography.bodySmall,
         )
@@ -90,7 +91,7 @@ fun AboutCard() {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             val s = st
             if (s is Updates.State.Available) DepthChip("Update now", false, onClick = { startUpdate(context, scope, s.release) })
-            else DepthChip("Check for updates", false, onClick = { scope.launch { Updates.check() } })
+            else if (Updates.enabled) DepthChip("Check for updates", false, onClick = { scope.launch { Updates.check() } })
             DepthChip("What's new", false, onClick = {
                 scope.launch { notes = Updates.notesForInstalled() ?: "Improvements and fixes." }
             })

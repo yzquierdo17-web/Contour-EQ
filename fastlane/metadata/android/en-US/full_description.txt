@@ -1,0 +1,30 @@
+Contour EQ shapes the sound of every app on your phone, and remembers a different sound for each thing you listen through: Bluetooth headphones, a USB DAC, wired earphones or the phone speaker. Plug in, and your sound switches by itself.
+
+<b>Make your headphones sound right</b>
+• AutoEQ: corrections for 8,800+ headphone and IEM models from lab measurements, found automatically when they connect
+• Pick a target (Harman, Neutral, Warm, Bright, Bass lover) or build your own
+• Hearing test: tune the sound to your own left and right ear
+• Room correction for speakers, using the microphone
+
+<b>Pro tools</b>
+• 10-band graphic EQ and unlimited parametric bands you drag on the graph
+• Dynamic EQ: bands that only cut when a frequency gets too loud (de-essing, harsh peaks, boom)
+• Band finder: sweep a boost to find exactly where a recording sounds harsh
+• Convolution: load impulse responses (WAV), the same files JamesDSP and Viper use
+• Limiter, auto headroom, loudness compensation, volume leveler, bass enhancer, virtualizer
+• Pro engine (optional, via Shizuku): crossfeed, harmonic bass, stereo width, separate game and media sound
+
+<b>Smart switching</b>
+• Per-app profiles: a different sound for games, music and video
+• Voice chat mode: keeps voices clear while you play
+• Rules by time of day and by music genre
+
+<b>Everyday</b>
+• Level meter with clip light, live spectrum and a 3D visualizer wallpaper
+• Blind A/B test to find which sound you really prefer
+• Share profiles by QR code or link; export to Equalizer APO, Wavelet/JamesDSP or CSV
+• Sync profiles with your other phone over Wi-Fi
+• Quick Settings tile, home-screen widget, Wear OS tile, sleep timer
+• English, Español, Português, Français
+
+No account, no ads, no tracking. Your audio never leaves your phone.

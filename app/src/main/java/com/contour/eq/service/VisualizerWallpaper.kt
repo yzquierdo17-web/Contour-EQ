@@ -1,5 +1,7 @@
 package com.contour.eq.service
 
+import com.contour.eq.ui.tr
+
 import android.Manifest
 import android.content.pm.PackageManager
 import android.graphics.Canvas
@@ -174,7 +176,7 @@ class VisualizerWallpaper : WallpaperService() {
             }
 
             if (!listening) {
-                c.drawText("Allow the microphone in Contour EQ to make this move with your music", w / 2f, h * 0.78f, label)
+                c.drawText(tr("Allow the microphone in Contour EQ to make this move with your music"), w / 2f, h * 0.78f, label)
             }
         }
 

@@ -99,11 +99,19 @@ class FeatureTest {
         I18n.apply("es")
         assertEquals("Perfiles", I18n.tr("Profiles"))
         assertEquals("Ana's IEM", I18n.tr("Ana's IEM"))
+        I18n.apply("pt"); assertEquals("Perfis", I18n.tr("Profiles"))
+        I18n.apply("fr"); assertEquals("Profils", I18n.tr("Profiles"))
+        I18n.apply("de"); assertEquals("Profiles", I18n.tr("Profiles"))
         I18n.apply("en")
         assertEquals("Profiles", I18n.tr("Profiles"))
-        I18n.ES_MAP.forEach { (en, es) ->
-            assertTrue("empty: $en", es.isNotBlank())
-            assertEquals("placeholders differ in: $en", en.count { it == '%' }, es.count { it == '%' })
+        val es = I18n.map("es")
+        for (code in listOf("pt", "fr")) {
+            val m = I18n.map(code)
+            assertEquals("$code is missing strings: ${es.keys - m.keys}", es.keys, m.keys)
+        }
+        for (code in listOf("es", "pt", "fr")) I18n.map(code).forEach { (en, t) ->
+            assertTrue("empty: $en", t.isNotBlank())
+            assertEquals("placeholders differ in $code: $en", en.count { it == '%' }, t.count { it == '%' })
         }
     }
 }

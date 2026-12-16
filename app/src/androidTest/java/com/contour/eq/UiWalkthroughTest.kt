@@ -68,6 +68,19 @@ class UiWalkthroughTest {
         return listOfNotNull(own) + n.children.flatMap { collectTexts(it) }
     }
 
+    /** Scrolls to a text and checks it's there. */
+    private fun see(step: String, text: String) {
+        try {
+            runCatching {
+                compose.onAllNodes(androidx.compose.ui.test.hasScrollToNodeAction())[0]
+                    .performScrollToNode(androidx.compose.ui.test.hasText(text))
+            }
+            waitForText(text)
+        } catch (e: Throwable) {
+            throw AssertionError("STEP '$step' failed finding '$text': ${e.message} || ${context()}", e)
+        }
+    }
+
     private fun tapTag(step: String, tag: String) {
         try {
             compose.onNodeWithTag(tag).performClick()
@@ -99,6 +112,9 @@ class UiWalkthroughTest {
             waitForText("Hold to compare")
             tap("parametric tab", "Parametric")
             tap("graphic tab", "Graphic")
+            tap("open band finder", "Find")
+            waitForText("Band finder")
+            tap("close band finder", "Close")
 
             // --- Effects ---
             tapTag("open effects", "nav_Effects")
@@ -109,6 +125,10 @@ class UiWalkthroughTest {
             tap("open hearing test", "Start test")
             waitForText("Put on the headphones you want to tune and find a quiet room.")
             tap("close hearing test", "Cancel")
+            tap("add dynamic band", "+ De-ess")
+            see("dynamic band added", "Band 1 · 7 kHz")
+            see("convolution card", "Load WAV")
+            see("smart switching", "Add time rule")
 
             // --- Devices ---
             tapTag("open devices", "nav_Devices")
@@ -120,6 +140,9 @@ class UiWalkthroughTest {
             // --- Profiles ---
             tapTag("open profiles", "nav_Profiles")
             waitForText("AutoEQ")
+            tap("open sync", "Show my code")
+            waitForText("On the other phone: Profiles → Sync → Enter a code.")
+            tap("close sync", "Cancel")
 
             // --- back to EQ, still alive ---
             tapTag("back to EQ", "nav_EQ")

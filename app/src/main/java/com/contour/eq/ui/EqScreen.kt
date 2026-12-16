@@ -55,6 +55,8 @@ fun EqScreen(
     var picking by remember { mutableStateOf(false) }
     var showSpectrum by rememberSaveable { mutableStateOf(false) }
     var showMeter by rememberSaveable { mutableStateOf(false) }
+    var showFinder by remember { mutableStateOf(false) }
+    if (showFinder) BandFinderDialog(repo) { showFinder = false }
     var micFor by remember { mutableStateOf("") }
     val context = LocalContext.current
     val micLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -139,6 +141,8 @@ fun EqScreen(
                         )
                     }
                     Spacer(Modifier.weight(1f))
+                    DepthChip("Find", false, onClick = { showFinder = true })
+                    Spacer(Modifier.width(6.dp))
                     DepthChip("Meter", showMeter, onClick = { if (showMeter) showMeter = false else withMic("meter") { showMeter = true } })
                     Spacer(Modifier.width(6.dp))
                     DepthChip("Spectrum", showSpectrum, onClick = { if (showSpectrum) showSpectrum = false else withMic("spectrum") { showSpectrum = true } })

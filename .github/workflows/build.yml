@@ -14,11 +14,21 @@ jobs:
           distribution: temurin
           java-version: 17
       - uses: gradle/actions/setup-gradle@v5
+      - name: Play upload key (only if the secret is set)
+        shell: bash
+        env:
+          KS: ${{ secrets.UPLOAD_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KS" ]; then echo "$KS" | base64 -d > "$RUNNER_TEMP/upload.jks"; echo "UPLOAD_STORE_FILE=$RUNNER_TEMP/upload.jks" >> "$GITHUB_ENV"; fi
       - name: Build, test
         shell: bash
+        env:
+          UPLOAD_STORE_PASSWORD: ${{ secrets.UPLOAD_STORE_PASSWORD }}
+          UPLOAD_KEY_ALIAS: ${{ secrets.UPLOAD_KEY_ALIAS }}
+          UPLOAD_KEY_PASSWORD: ${{ secrets.UPLOAD_KEY_PASSWORD }}
         run: |
           set -o pipefail
-          ./gradlew assembleRelease :app:bundleRelease testDebugUnitTest --stacktrace 2>&1 | tee build.log
+          ./gradlew assembleRelease :app:bundlePlay testDebugUnitTest --stacktrace 2>&1 | tee build.log
       - name: Report compile errors
         if: failure()
         shell: bash
@@ -33,7 +43,7 @@ jobs:
           path: |
             app/build/outputs/apk/release/*.apk
             wear/build/outputs/apk/release/*.apk
-            app/build/outputs/bundle/release/*.aab
+            app/build/outputs/bundle/play/*.aab
 
   ui-tests:
     runs-on: ubuntu-latest
@@ -62,7 +72,16 @@ jobs:
           target: google_apis
           arch: x86_64
           disable-animations: true
-          script: ./gradlew :app:connectedReleaseTestAndroidTest --stacktrace > uitest.log 2>&1 || { tail -120 uitest.log; exit 1; }
+          script: |
+            ./gradlew :app:connectedReleaseTestAndroidTest --stacktrace > uitest.log 2>&1 || { tail -120 uitest.log; exit 1; }
+            adb pull /sdcard/Pictures/ContourScreens screenshots || true
+      - name: Store screenshots
+        if: matrix.api == 35
+        uses: actions/upload-artifact@v5
+        with:
+          name: store-screenshots
+          path: screenshots
+          if-no-files-found: ignore
       - name: Report test failures
         if: failure()
         shell: bash
@@ -106,6 +125,6 @@ jobs:
           cp "$APP" "ContourEQ-$V.apk"
           FILES="ContourEQ-$V.apk"
           if [ -n "$WEAR" ]; then cp "$WEAR" "ContourEQ-Wear-$V.apk"; FILES="$FILES ContourEQ-Wear-$V.apk"; fi
-          if [ -n "$AAB" ]; then cp "$AAB" "ContourEQ-$V.aab"; FILES="$FILES ContourEQ-$V.aab"; fi
+          if [ -n "$AAB" ]; then cp "$AAB" "ContourEQ-Play-$V.aab"; FILES="$FILES ContourEQ-Play-$V.aab"; fi
           printf "%s\n" "$NOTES" > notes.md
           gh release create "v$V" $FILES --title "Contour EQ $V" --notes-file notes.md --target "$GITHUB_SHA"

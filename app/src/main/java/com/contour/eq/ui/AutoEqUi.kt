@@ -70,6 +70,26 @@ fun CorrectionCard(repo: Repository, device: OutputDevice, correction: Correctio
                         DepthChip(label, correction.target == id, onClick = { repo.updateCorrection(device.key) { it.copy(target = id) } })
                     }
                 }
+                if (correction.target == Targets.CUSTOM) {
+                    Text(
+                        "Your own target: how much more or less of each range than Harman.",
+                        color = TextDim, style = MaterialTheme.typography.bodySmall,
+                    )
+                    Targets.CUSTOM_FREQS.indices.forEach { i ->
+                        val v = correction.customTarget.getOrElse(i) { 0.0 }
+                        LabeledSlider(
+                            Targets.CUSTOM_LABELS[i], v, fmtDb(v), -8.0..8.0,
+                            onChange = { nv ->
+                                repo.updateCorrection(device.key) { c ->
+                                    val list = MutableList(Targets.CUSTOM_FREQS.size) { c.customTarget.getOrElse(it) { 0.0 } }
+                                    list[i] = (nv * 2).roundToInt() / 2.0
+                                    c.copy(customTarget = list)
+                                }
+                            },
+                        )
+                    }
+                    TextButton(onClick = { repo.updateCorrection(device.key) { it.copy(customTarget = emptyList()) } }) { Text("Reset custom target") }
+                }
                 LabeledSlider(
                     "Bass on top", correction.targetBass, fmtDb(correction.targetBass), -6.0..8.0,
                     onChange = { v -> repo.updateCorrection(device.key) { it.copy(targetBass = (v * 2).roundToInt() / 2.0) } },

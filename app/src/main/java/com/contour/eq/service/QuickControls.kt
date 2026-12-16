@@ -1,5 +1,7 @@
 package com.contour.eq.service
 
+import com.contour.eq.ui.tr
+
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
@@ -32,7 +34,7 @@ class ContourTile : TileService() {
         val on = repo.state.value.enabled
         tile.state = if (on) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
         tile.label = "Contour EQ"
-        if (Build.VERSION.SDK_INT >= 29) tile.subtitle = if (on) repo.activeProfile().name else "Off"
+        if (Build.VERSION.SDK_INT >= 29) tile.subtitle = if (on) repo.activeProfile().name else tr("Off")
         tile.updateTile()
     }
 
@@ -81,9 +83,9 @@ class ContourWidget : AppWidgetProvider() {
             val repo = Repository.get(context)
             val on = repo.state.value.enabled
             val views = RemoteViews(context.packageName, R.layout.widget_contour).apply {
-                setTextViewText(R.id.widget_profile, if (on) repo.activeProfile().name else "Paused")
+                setTextViewText(R.id.widget_profile, if (on) repo.activeProfile().name else tr("Paused"))
                 setTextViewText(R.id.widget_device, repo.currentDevice.value.name)
-                setTextViewText(R.id.widget_toggle, if (on) "On" else "Off")
+                setTextViewText(R.id.widget_toggle, if (on) tr("On") else tr("Off"))
                 setOnClickPendingIntent(R.id.widget_toggle, broadcast(context, ACTION_TOGGLE, 10))
                 setOnClickPendingIntent(R.id.widget_next, broadcast(context, ACTION_NEXT, 11))
                 setOnClickPendingIntent(

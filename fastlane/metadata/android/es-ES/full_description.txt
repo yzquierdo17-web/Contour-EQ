@@ -1,0 +1,24 @@
+Contour EQ moldea el sonido de todas las apps de tu teléfono y recuerda un sonido distinto para cada salida: audífonos Bluetooth, un DAC USB, audífonos con cable o la bocina del teléfono. Conecta y el sonido cambia solo.
+
+<b>Que tus audífonos suenen bien</b>
+• AutoEQ: correcciones para más de 8.800 modelos de audífonos e IEM medidos en laboratorio, encontradas automáticamente al conectar
+• Elige un objetivo (Harman, Neutral, Cálido, Brillante, Amante de graves) o crea el tuyo
+• Prueba auditiva: ajusta el sonido a tu oído izquierdo y derecho
+• Corrección de sala para bocinas con el micrófono
+
+<b>Herramientas Pro</b>
+• EQ gráfico de 10 bandas y bandas paramétricas ilimitadas que arrastras en la gráfica
+• EQ dinámico, buscador de bandas y convolución con respuestas al impulso (WAV)
+• Limitador, margen automático, sonoridad, nivelador de volumen, potenciador de graves
+• Motor Pro (opcional, con Shizuku): crossfeed, graves armónicos, amplitud estéreo, sonido separado para juegos
+
+<b>Cambio inteligente</b>
+• Perfiles por app, modo chat de voz y reglas por horario y género musical
+
+<b>Para el día a día</b>
+• Medidor con indicador de saturación, espectro en vivo y fondo de pantalla visualizador 3D
+• Prueba A/B a ciegas, compartir por QR, exportar a Equalizer APO, Wavelet/JamesDSP o CSV
+• Sincroniza perfiles con tu otro teléfono por Wi-Fi
+• Mosaico de ajustes rápidos, widget, Wear OS, temporizador de sueño
+
+Sin cuenta, sin anuncios, sin rastreo. Tu audio nunca sale de tu teléfono.

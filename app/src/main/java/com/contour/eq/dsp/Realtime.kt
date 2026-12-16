@@ -2,6 +2,7 @@ package com.contour.eq.dsp
 
 import com.contour.eq.data.Correction
 import com.contour.eq.data.CurvePoint
+import com.contour.eq.data.DynamicBand
 import com.contour.eq.data.EqProfile
 import com.contour.eq.data.FilterType
 import com.contour.eq.data.ParamBand
@@ -9,21 +10,25 @@ import com.contour.eq.data.ProSettings
 import com.contour.eq.data.Targets
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.exp
+import kotlin.math.log10
+import kotlin.math.sin
 import kotlin.math.max
 import kotlin.math.pow
 import kotlin.math.tanh
 
 /**
  * The Pro engine's own audio processing, run on captured stereo float audio.
- * Chain: preamp/balance → EQ (biquads, per ear) → harmonic bass → crossfeed →
- * stereo width → leveler → limiter.
+ * Chain: preamp/balance → EQ (biquads, per ear) → dynamic EQ → convolution (IR) →
+ * harmonic bass → crossfeed → stereo width → leveler → limiter.
  */
 class RtBiquad {
     private var b0 = 1.0; private var b1 = 0.0; private var b2 = 0.0; private var a1 = 0.0; private var a2 = 0.0
     private var z1 = 0.0; private var z2 = 0.0
 
     fun set(c: Biquad) { b0 = c.b0; b1 = c.b1; b2 = c.b2; a1 = c.a1; a2 = c.a2 }
+    fun setRaw(c: DoubleArray, at: Int) { b0 = c[at]; b1 = c[at + 1]; b2 = c[at + 2]; a1 = c[at + 3]; a2 = c[at + 4] }
 
     /** Transposed direct form II: stable and cheap. */
     fun process(x: Double): Double {
@@ -47,6 +52,9 @@ class ProPlan(
     val limiterOn: Boolean,
     val limiterCeiling: Double,
     val bypass: Boolean,
+    val dynamic: List<DynPlan> = emptyList(),
+    val ir: IrKernel? = null,
+    val irMix: Double = 1.0,
 ) {
     companion object {
         val PASS = ProPlan(emptyList(), emptyList(), 1.0, 1.0, ProSettings(), 0.0, false, 1.0, true)
@@ -56,7 +64,10 @@ class ProPlan(
          * GraphicEQ, hearing test) are fitted with peaking filters, as the Pro engine runs
          * true filters rather than Android's band EQ.
          */
-        fun build(profile: EqProfile, correction: Correction?, volume: Double, settings: ProSettings, sampleRate: Double): ProPlan {
+        fun build(
+            profile: EqProfile, correction: Correction?, volume: Double, settings: ProSettings, sampleRate: Double,
+            ir: IrKernel? = null,
+        ): ProPlan {
             val base = ArrayList<ParamBand>()
             EqProfile.GRAPHIC_FREQS.forEachIndexed { i, f ->
                 val g = profile.graphicGains.getOrElse(i) { 0.0 }
@@ -70,7 +81,7 @@ class ProPlan(
             var curve: List<CurvePoint> = profile.customCurve
             if (correction != null && correction.enabled) {
                 base += correction.bands
-                base += Targets.bands(correction.target, correction.targetBass, correction.targetTilt)
+                base += correction.targetBands()
                 curve = CurveBuilder.mergeCurves(correction.curve, curve)
             }
             val leftBands = base + fitCurve(CurveBuilder.mergeCurves(curve, if (profile.hearingEnabled) profile.hearingLeft else emptyList()))
@@ -89,8 +100,13 @@ class ProPlan(
                 gl, gr, settings,
                 if (profile.leveler) profile.levelerStrength else 0.0,
                 profile.limiterEnabled, dbToLin(profile.limiterThresholdDb), bypass = false,
+                dynamic = profile.dynamicBands.filter { it.enabled && it.maxCutDb > 0 }.take(MAX_DYNAMIC).map { DynPlan.of(it, sampleRate) },
+                ir = if (settings.irEnabled && settings.irName != null) ir else null,
+                irMix = settings.irMix.coerceIn(0.0, 1.0),
             )
         }
+
+        const val MAX_DYNAMIC = 4
 
         private fun fitCurve(curve: List<CurvePoint>): List<ParamBand> {
             if (curve.isEmpty()) return emptyList()
@@ -100,12 +116,35 @@ class ProPlan(
     }
 }
 
+/**
+ * One dynamic band, precomputed: a band-pass detector and a table of peaking-cut filters
+ * in 0.25 dB steps, so the audio thread only looks coefficients up (no allocation).
+ */
+class DynPlan(val band: DynamicBand, val detector: DoubleArray, val cuts: DoubleArray, val steps: Int) {
+    companion object {
+        const val STEP_DB = 0.25
+        fun of(b: DynamicBand, sr: Double): DynPlan {
+            val w = 2 * PI * b.freq.coerceIn(20.0, sr * 0.45) / sr
+            val alpha = sin(w) / (2 * b.q.coerceIn(0.3, 10.0))
+            val a0 = 1 + alpha
+            val det = doubleArrayOf(alpha / a0, 0.0, -alpha / a0, -2 * cos(w) / a0, (1 - alpha) / a0)
+            val steps = (b.maxCutDb.coerceIn(0.0, 18.0) / STEP_DB).toInt()
+            val cuts = DoubleArray((steps + 1) * 5)
+            for (i in 0..steps) {
+                val c = Biquad.from(ParamBand(FilterType.PEAK, b.freq, -i * STEP_DB, b.q), sr)
+                cuts[i * 5] = c.b0; cuts[i * 5 + 1] = c.b1; cuts[i * 5 + 2] = c.b2; cuts[i * 5 + 3] = c.a1; cuts[i * 5 + 4] = c.a2
+            }
+            return DynPlan(b, det, cuts, steps)
+        }
+    }
+}
+
 /** Keeps [ProPlan] free of a Repository dependency (pure, testable). */
 object Correctionless {
     fun withCorrection(p: EqProfile, c: Correction?): EqProfile {
         if (c == null || !c.enabled) return p
         return p.copy(
-            paramBands = c.bands + Targets.bands(c.target, c.targetBass, c.targetTilt) + p.paramBands,
+            paramBands = c.bands + c.targetBands() + p.paramBands,
             customCurve = CurveBuilder.mergeCurves(c.curve, p.customCurve),
         )
     }
@@ -132,6 +171,17 @@ class ProProcessor(private val sampleRate: Double) {
     private var cfL = 0.0; private var cfR = 0.0
     private val delayLen = (sampleRate * 0.0003).toInt().coerceAtLeast(1)
     private val dl = DoubleArray(delayLen); private val dr = DoubleArray(delayLen); private var di = 0
+    // dynamic EQ: per band a detector, envelope and the cut filter for each ear
+    private var dynDet = arrayOf<RtBiquad>()
+    private var dynL = arrayOf<RtBiquad>()
+    private var dynR = arrayOf<RtBiquad>()
+    private var dynEnv = DoubleArray(0)
+    private var dynStep = IntArray(0)
+    // convolution
+    private var irFor: IrKernel? = null
+    private var convL: Convolver? = null
+    private var convR: Convolver? = null
+    private val dryL = DoubleArray(IrKernel.BLOCK); private val dryR = DoubleArray(IrKernel.BLOCK); private var dryPos = 0
     // dynamics
     private var levEnv = 0.0
     private var levGain = 1.0
@@ -150,6 +200,8 @@ class ProProcessor(private val sampleRate: Double) {
         @Volatile var meterPeak = 0f
         @Volatile var meterRms = 0f
         @Volatile var meterReductionDb = 0f
+        /** Current dynamic-EQ cut per band (dB), for the UI. */
+        @Volatile var dynamicCutDb = FloatArray(0)
     }
 
     private fun swapIfPending() {
@@ -159,6 +211,22 @@ class ProProcessor(private val sampleRate: Double) {
         if (fr.size != p.right.size) fr = Array(p.right.size) { RtBiquad() }
         p.left.forEachIndexed { i, c -> fl[i].set(c) }
         p.right.forEachIndexed { i, c -> fr[i].set(c) }
+        val n = p.dynamic.size
+        if (dynDet.size != n) {
+            dynDet = Array(n) { RtBiquad() }; dynL = Array(n) { RtBiquad() }; dynR = Array(n) { RtBiquad() }
+            dynEnv = DoubleArray(n); dynStep = IntArray(n) { -1 }
+            dynamicCutDb = FloatArray(n)
+        }
+        p.dynamic.forEachIndexed { i, d ->
+            dynDet[i].setRaw(d.detector, 0)
+            dynStep[i] = dynStep[i].coerceAtMost(d.steps).coerceAtLeast(0)
+            dynL[i].setRaw(d.cuts, dynStep[i] * 5); dynR[i].setRaw(d.cuts, dynStep[i] * 5)
+        }
+        if (p.ir !== irFor) {
+            irFor = p.ir
+            convL = p.ir?.let { Convolver(it, 0) }; convR = p.ir?.let { Convolver(it, 1) }
+            dryL.fill(0.0); dryR.fill(0.0); dryPos = 0
+        }
         plan = p
     }
 
@@ -178,12 +246,44 @@ class ProProcessor(private val sampleRate: Double) {
         val lev = p.levelerStrength
         val levAtk = exp(-1.0 / (sampleRate * 0.02)); val levRel = exp(-1.0 / (sampleRate * 0.4))
         val limRel = exp(-1.0 / (sampleRate * 0.06))
+        val dyn = p.dynamic
+        val dynAtk = exp(-1.0 / (sampleRate * 0.004)); val dynRel = exp(-1.0 / (sampleRate * 0.12))
+        val cl = convL; val cr = convR
+        val wet = p.irMix; val dry = 1.0 - wet
 
         for (i in 0 until frames) {
             var l = buf[2 * i] * p.gainL
             var r = buf[2 * i + 1] * p.gainR
             for (f in fl) l = f.process(l)
             for (f in fr) r = f.process(r)
+
+            if (dyn.isNotEmpty()) {
+                for (d in dyn.indices) {
+                    val det = abs(dynDet[d].process((l + r) * 0.5))
+                    val e = dynEnv[d]
+                    dynEnv[d] = if (det > e) dynAtk * e + (1 - dynAtk) * det else dynRel * e + (1 - dynRel) * det
+                    if (i and 31 == 0) {
+                        val dp = dyn[d]
+                        val over = 20 * log10(dynEnv[d] + 1e-9) - dp.band.thresholdDb
+                        val cut = if (over > 0) over * 0.75 else 0.0       // 4:1 above the threshold
+                        val step = (cut / DynPlan.STEP_DB).toInt().coerceIn(0, dp.steps)
+                        if (step != dynStep[d]) {
+                            dynStep[d] = step
+                            dynL[d].setRaw(dp.cuts, step * 5); dynR[d].setRaw(dp.cuts, step * 5)
+                        }
+                    }
+                    l = dynL[d].process(l); r = dynR[d].process(r)
+                }
+            }
+
+            if (cl != null && cr != null) {
+                // the convolver lags one block, so the dry signal is delayed to match
+                val wl = cl.process(l); val wr = cr.process(r)
+                val dl0 = dryL[dryPos]; val dr0 = dryR[dryPos]
+                dryL[dryPos] = l; dryR[dryPos] = r
+                dryPos = (dryPos + 1) % IrKernel.BLOCK
+                l = wl * wet + dl0 * dry; r = wr * wet + dr0 * dry
+            }
 
             if (harm > 0) {
                 // isolate the low bass, saturate it to create harmonics, keep only the harmonics
@@ -229,6 +329,10 @@ class ProProcessor(private val sampleRate: Double) {
             if (g < minGain) minGain = g
             buf[2 * i] = (l * limGain).toFloat()
             buf[2 * i + 1] = (r * limGain).toFloat()
+        }
+        if (dyn.isNotEmpty()) {
+            val cuts = dynamicCutDb
+            for (d in dyn.indices) if (d < cuts.size) cuts[d] = (dynStep[d] * DynPlan.STEP_DB).toFloat()
         }
         meterPeak = maxOf(meterPeak, blockPeak.toFloat())
         meterReductionDb = maxOf(meterReductionDb, (-20 * kotlin.math.log10(minGain)).toFloat())

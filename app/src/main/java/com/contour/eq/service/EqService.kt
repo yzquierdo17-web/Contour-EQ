@@ -1,5 +1,7 @@
 package com.contour.eq.service
 
+import com.contour.eq.ui.tr
+
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -134,6 +136,13 @@ class EqService : Service() {
         }
 
         scope.launch { repo.sleepUntil.collect { runSleep(it) } }
+        // time rules: re-check every minute, on the minute
+        scope.launch {
+            while (true) {
+                repo.tickClock()
+                kotlinx.coroutines.delay(60_000L - System.currentTimeMillis() % 60_000L + 50)
+            }
+        }
 
         // Pro engine started: release every classic effect so the two never fight over a session
         scope.launch {
@@ -177,12 +186,13 @@ class EqService : Service() {
                     repo.state, repo.currentDevice, repo.volume, repo.foregroundApp,
                     combine(repo.bypass, repo.inChat, repo.proStatus) { b, c, pro -> Triple(b, c, pro.running) },
                 ) { s, device, vol, app, flags ->
+                    com.contour.eq.ui.I18n.apply(s.language)
                     val bypass = flags.first || flags.third
-                    val label = if (repo.chatOverride(s)) "Voice chat" else app?.let { ForegroundAppTracker.labelOf(this@EqService, it) }
+                    val label = if (repo.chatOverride(s)) tr("Voice chat") else app?.let { ForegroundAppTracker.labelOf(this@EqService, it) }
                     Applied(repo.effectiveProfile(s, device, app), vol, s.enabled && !bypass, s.enabled, device.name, label)
                 },
                 repo.sleepUntil,
-                repo.preview,
+                repo.liveInputs,
             ) { first, sleep, _ ->
                 // the blind test's preview (if any) is resolved inside effectiveProfile
                 val a = first.copy(profile = repo.effectiveProfile())
@@ -191,15 +201,16 @@ class EqService : Service() {
             }.distinctUntilChanged().collectLatest { a ->
                 engine.apply(a.profile, a.volume, a.processing)
                 val where = a.app ?: a.deviceName
-                val shownKey = "${a.enabled}|$where|${a.profile.name}|${Diagnostics.safeMode}"
+                val shownKey = "${a.enabled}|$where|${a.profile.name}|${Diagnostics.safeMode}|${repo.state.value.liveNotification}|${com.contour.eq.ui.I18n.lang}"
                 if (shownKey == lastShown) return@collectLatest
                 lastShown = shownKey
                 safely("notification") {
+                    chip = a.profile.name
                     updateNotification(
                         when {
-                            Diagnostics.safeMode -> "Safe mode · open the app"
+                            Diagnostics.safeMode -> tr("Safe mode · open the app")
                             a.enabled -> "$where · ${a.profile.name}"
-                            else -> "Paused"
+                            else -> tr("Paused")
                         }
                     )
                 }
@@ -291,13 +302,34 @@ class EqService : Service() {
     private fun startAsForeground() {
         val nm = getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(
-            NotificationChannel(CHANNEL, "Equalizer running", NotificationManager.IMPORTANCE_LOW).apply {
-                description = "Keeps Contour EQ active for all audio outputs"
+            NotificationChannel(CHANNEL, tr("Equalizer running"), NotificationManager.IMPORTANCE_LOW).apply {
+                description = tr("Keeps Contour EQ active for all audio outputs")
                 setShowBadge(false)
             }
         )
         val type = if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0
-        ServiceCompat.startForeground(this, NOTIF_ID, buildNotification("Starting…"), type)
+        ServiceCompat.startForeground(this, NOTIF_ID, buildNotification(tr("Starting…")), type)
+    }
+
+    /** Short text for the Android 16 status-bar chip. */
+    private var chip = ""
+
+    /**
+     * Android 16 "Live Updates": asks for the notification to be promoted to the status-bar
+     * chip and lock screen. Called through reflection so it works without the API 36 SDK; older
+     * Android, or a user who turned Live Updates off, simply gets the normal notification.
+     */
+    private fun promote(n: Notification): Notification {
+        if (Build.VERSION.SDK_INT < 36 || !::repo.isInitialized || !repo.state.value.liveNotification) return n
+        return try {
+            val b = Notification.Builder.recoverBuilder(this, n)
+            val cls = Notification.Builder::class.java
+            cls.getMethod("setRequestPromotedOngoing", Boolean::class.javaPrimitiveType).invoke(b, true)
+            if (chip.isNotBlank()) runCatching { cls.getMethod("setShortCriticalText", String::class.java).invoke(b, chip.take(12)) }
+            b.build()
+        } catch (t: Throwable) {
+            n
+        }
     }
 
     private fun buildNotification(text: String): Notification {
@@ -317,10 +349,11 @@ class EqService : Service() {
             .setContentIntent(open)
             .setOngoing(true)
             .setSilent(true)
-            .addAction(0, "◀ Preset", serviceIntent(ACTION_PREV, 2))
-            .addAction(0, if (enabled) "Pause EQ" else "Resume EQ", toggle)
-            .addAction(0, "Preset ▶", serviceIntent(ACTION_NEXT, 3))
+            .addAction(0, tr("◀ Preset"), serviceIntent(ACTION_PREV, 2))
+            .addAction(0, if (enabled) tr("Pause EQ") else tr("Resume EQ"), toggle)
+            .addAction(0, tr("Preset ▶"), serviceIntent(ACTION_NEXT, 3))
             .build()
+            .let { promote(it) }
     }
 
     private fun serviceIntent(action: String, code: Int) = PendingIntent.getService(

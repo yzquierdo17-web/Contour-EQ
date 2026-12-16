@@ -241,6 +241,7 @@ fun ProfilesScreen(repo: Repository, state: AppState, active: EqProfile, device:
                 onShare = { exporting = p },
             )
         }
+        item(key = "sync") { SyncCard(repo) }
         item(key = "about") { AboutCard() }
         item(key = "help") {
             SectionCard {

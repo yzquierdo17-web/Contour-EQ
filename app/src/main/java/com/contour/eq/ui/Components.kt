@@ -148,7 +148,7 @@ fun CurveGraph(
         correction?.takeIf { it.enabled }?.let {
             CurveBuilder.displayCurve(
                 EqProfile(
-                    "c", "c", paramBands = it.bands + com.contour.eq.data.Targets.bands(it.target, it.targetBass, it.targetTilt),
+                    "c", "c", paramBands = it.bands + it.targetBands(),
                     customCurve = it.curve, autoPreamp = false,
                 ), 120, withPreamp = false,
             )

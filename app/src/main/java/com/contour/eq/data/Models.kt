@@ -46,7 +46,11 @@ data class Correction(
     val targetBass: Double = 0.0,
     /** Tilt around 1 kHz, dB: + brighter, − warmer. */
     val targetTilt: Double = 0.0,
-)
+    /** For the "custom" target: dB at each [Targets.CUSTOM_FREQS] point, relative to Harman. */
+    val customTarget: List<Double> = emptyList(),
+) {
+    fun targetBands(): List<ParamBand> = Targets.bands(target, targetBass, targetTilt, customTarget)
+}
 
 /**
  * Alternative targets expressed as the difference from Harman. Because an AutoEQ
@@ -61,13 +65,25 @@ object Targets {
         "warm" to "Warm",
         "bright" to "Bright",
         "bass" to "Bass lover",
+        CUSTOM to "Custom",
     )
+    const val CUSTOM = "custom"
+    val CUSTOM_FREQS = listOf(40.0, 120.0, 400.0, 1500.0, 3500.0, 7000.0, 12000.0)
+    val CUSTOM_LABELS = listOf("Sub bass", "Bass", "Low mids", "Mids", "Presence", "Treble", "Air")
 
     fun label(id: String) = all.firstOrNull { it.first == id }?.second ?: "Harman"
 
-    fun bands(id: String, bass: Double, tilt: Double): List<ParamBand> {
+    fun bands(id: String, bass: Double, tilt: Double, custom: List<Double> = emptyList()): List<ParamBand> {
         val out = ArrayList<ParamBand>()
         when (id) {
+            CUSTOM -> CUSTOM_FREQS.forEachIndexed { i, f ->
+                val g = custom.getOrElse(i) { 0.0 }
+                if (g != 0.0) out += when (i) {
+                    0 -> ParamBand(FilterType.LOW_SHELF, f, g, 0.7)
+                    CUSTOM_FREQS.lastIndex -> ParamBand(FilterType.HIGH_SHELF, f, g, 0.7)
+                    else -> ParamBand(FilterType.PEAK, f, g, 0.9)
+                }
+            }
             // Harman's bass shelf removed: roughly diffuse-field flat
             "neutral" -> out += ParamBand(FilterType.LOW_SHELF, 105.0, -6.0, 0.7)
             "warm" -> { out += ParamBand(FilterType.LOW_SHELF, 105.0, 2.0, 0.7); out += ParamBand(FilterType.HIGH_SHELF, 6000.0, -2.0, 0.7) }
@@ -121,6 +137,10 @@ data class EqProfile(
     val builtIn: Boolean = false,
     /** For copies made by editing a preset: the preset's id, so "reset to original" works. */
     val basedOn: String? = null,
+    /** Bands that only cut when that frequency gets loud (Pro engine). */
+    val dynamicBands: List<DynamicBand> = emptyList(),
+    /** Last edit time (ms), so phone-to-phone sync keeps the newest copy. */
+    val updatedAt: Long = 0,
 ) {
     companion object {
         val GRAPHIC_FREQS = listOf(31.0, 62.0, 125.0, 250.0, 500.0, 1000.0, 2000.0, 4000.0, 8000.0, 16000.0)
@@ -202,8 +222,15 @@ data class AppState(
     val micCalibration: List<CurvePoint> = emptyList(),
     val micCalibrationName: String? = null,
     val genericPhoneMic: Boolean = true,
-    /** "auto", "en" or "es". */
+    /** "auto", "en", "es", "pt" or "fr". */
     val language: String = "auto",
+    val timeRules: List<TimeRule> = emptyList(),
+    val genreEnabled: Boolean = false,
+    val genreRules: List<GenreRule> = emptyList(),
+    /** Ids of deleted profiles, so sync doesn't bring them back. */
+    val deletedProfiles: Set<String> = emptySet(),
+    /** Android 16 Live Update notification (status bar chip, lock screen). */
+    val liveNotification: Boolean = true,
 )
 
 /**
@@ -211,6 +238,50 @@ data class AppState(
  * using Android's built-in effects. Unlocks crossfeed, harmonic bass, stereo width
  * and separate game/media sound. Needs a one-time setup with Shizuku or ADB.
  */
+/** A band that turns itself down only while that frequency is loud (sibilance, harsh peaks, boom). */
+@Serializable
+data class DynamicBand(
+    val freq: Double = 7000.0,
+    val q: Double = 2.0,
+    /** Level (dBFS, in that band) above which it starts cutting. */
+    val thresholdDb: Double = -30.0,
+    /** Most it will cut, dB (positive number). */
+    val maxCutDb: Double = 6.0,
+    val enabled: Boolean = true,
+) {
+    companion object {
+        val PRESETS = listOf(
+            "De-ess" to DynamicBand(7000.0, 2.0, -32.0, 6.0),
+            "Harsh peaks" to DynamicBand(3200.0, 1.6, -28.0, 5.0),
+            "Boom control" to DynamicBand(110.0, 1.2, -22.0, 6.0),
+        )
+    }
+}
+
+/** Switch to a profile during a time window (e.g. a night profile after 11 pm). */
+@Serializable
+data class TimeRule(
+    val id: String,
+    val profileId: String,
+    /** Minutes after midnight. End before start means it runs past midnight. */
+    val startMin: Int = 23 * 60,
+    val endMin: Int = 7 * 60,
+    /** java.util.Calendar days (1 = Sunday .. 7 = Saturday). */
+    val days: Set<Int> = (1..7).toSet(),
+    val enabled: Boolean = true,
+) {
+    /** [day] is Calendar.DAY_OF_WEEK, [minute] minutes after midnight. A window past midnight belongs to the day it started. */
+    fun matches(day: Int, minute: Int): Boolean {
+        if (!enabled) return false
+        val yesterday = if (day == 1) 7 else day - 1
+        return if (startMin <= endMin) day in days && minute >= startMin && minute < endMin
+        else (day in days && minute >= startMin) || (yesterday in days && minute < endMin)
+    }
+}
+
+@Serializable
+data class GenreRule(val keyword: String, val profileId: String)
+
 @Serializable
 data class ProSettings(
     /** 0..1: blend of each ear into the other (headphones sound less "inside your head"). */
@@ -225,4 +296,9 @@ data class ProSettings(
     val gameProfileId: String? = null,
     /** Apps left alone (they block capture, so muting them would silence them). */
     val excluded: Set<String> = setOf("com.spotify.music", "com.android.chrome", "com.soundcloud.android", "com.google.android.youtube.tv"),
+    /** Convolution: name of the loaded impulse response (file kept in app storage), or null. */
+    val irName: String? = null,
+    val irEnabled: Boolean = true,
+    /** 0..1 wet/dry mix of the impulse response. */
+    val irMix: Double = 1.0,
 )

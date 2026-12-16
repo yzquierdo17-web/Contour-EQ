@@ -1,5 +1,7 @@
 package com.contour.eq.update
 
+import com.contour.eq.ui.tr
+
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -105,7 +107,10 @@ object Updates {
     }
 
     /** Checks for a newer release. Quiet failures: no network just means "not now". */
-    suspend fun check(): Release? = withContext(Dispatchers.IO) {
+    /** False in the Google Play build: Play delivers updates there. */
+    val enabled get() = BuildConfig.SELF_UPDATE
+
+    suspend fun check(): Release? = if (!enabled) null else withContext(Dispatchers.IO) {
         _state.value = State.Checking
         try {
             val r = parseRelease(get("$API/latest"))
@@ -191,6 +196,7 @@ object Updates {
     // ---- background check ----
 
     fun scheduleChecks(context: Context) {
+        if (!enabled) return
         try {
             WorkManager.getInstance(context).enqueueUniquePeriodicWork(
                 "contour-updates", ExistingPeriodicWorkPolicy.KEEP,
@@ -203,14 +209,14 @@ object Updates {
 
     fun notifyAvailable(context: Context, r: Release) {
         val nm = context.getSystemService(NotificationManager::class.java)
-        nm.createNotificationChannel(NotificationChannel("updates", "Updates", NotificationManager.IMPORTANCE_DEFAULT))
+        nm.createNotificationChannel(NotificationChannel("updates", tr("Updates"), NotificationManager.IMPORTANCE_DEFAULT))
         val open = PendingIntent.getActivity(context, 30, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         nm.notify(
             44,
             NotificationCompat.Builder(context, "updates")
                 .setSmallIcon(R.drawable.ic_stat_eq)
                 .setContentTitle("Contour EQ ${r.versionName} is ready")
-                .setContentText(r.notes.lineSequence().firstOrNull()?.removePrefix("- ") ?: "Tap to update")
+                .setContentText(r.notes.lineSequence().firstOrNull()?.removePrefix("- ") ?: tr("Tap to update"))
                 .setContentIntent(open)
                 .setAutoCancel(true)
                 .build(),

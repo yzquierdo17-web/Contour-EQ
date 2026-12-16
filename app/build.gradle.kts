@@ -18,6 +18,8 @@ android {
         // Every CI build gets a higher version so it installs as an update
         versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
         versionName = "1.3." + (System.getenv("GITHUB_RUN_NUMBER") ?: "0")
+        // Sideloaded builds update themselves from GitHub Releases; the Play build must not.
+        buildConfigField("boolean", "SELF_UPDATE", "true")
     }
 
     // One permanent key (committed on purpose: personal sideloaded app) so every new
@@ -29,6 +31,23 @@ android {
             keyAlias = "contour"
             keyPassword = "contoureq"
         }
+        // Google Play upload key: set these (e.g. from GitHub secrets) to sign the Play bundle
+        // with your own private key. Without them the Play bundle uses the public key above,
+        // which is fine for testing but should not be your real upload key.
+        create("upload") {
+            val f = System.getenv("UPLOAD_STORE_FILE")
+            if (f != null && file(f).exists()) {
+                storeFile = file(f)
+                storePassword = System.getenv("UPLOAD_STORE_PASSWORD")
+                keyAlias = System.getenv("UPLOAD_KEY_ALIAS")
+                keyPassword = System.getenv("UPLOAD_KEY_PASSWORD")
+            } else {
+                storeFile = rootProject.file("keystore/contour.jks")
+                storePassword = "contoureq"
+                keyAlias = "contour"
+                keyPassword = "contoureq"
+            }
+        }
     }
 
     buildTypes {
@@ -39,6 +58,13 @@ android {
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             testProguardFiles("proguard-test-rules.pro")
             signingConfig = signingConfigs.getByName("contour")
+        }
+        // Google Play: same as release, without the GitHub self-updater (Play policy).
+        create("play") {
+            initWith(getByName("release"))
+            matchingFallbacks += listOf("release")
+            buildConfigField("boolean", "SELF_UPDATE", "false")
+            signingConfig = signingConfigs.getByName("upload")
         }
         // Release, shrunk and optimised the same way, plus keeps for the test framework.
         create("releaseTest") {
