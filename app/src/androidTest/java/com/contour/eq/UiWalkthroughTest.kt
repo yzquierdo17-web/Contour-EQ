@@ -104,6 +104,7 @@ class UiWalkthroughTest {
         val ctx = InstrumentationRegistry.getInstrumentation().targetContext
         // Fresh install, with motion lighting off so the emulator's sensor can't keep the UI busy
         File(ctx.filesDir, "contour_state.json").writeText("""{"motionLighting":false}""")
+        com.contour.eq.data.Repository.get(ctx).importJson("""{"motionLighting":false}""")
         File(ctx.filesDir, "last_crash.txt").delete()
 
         ActivityScenario.launch(MainActivity::class.java).use {

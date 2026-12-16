@@ -62,7 +62,8 @@ class StoreScreenshots {
     fun captureStoreScreenshots() {
         assumeTrue(Build.VERSION.SDK_INT == 35)
         val ctx = InstrumentationRegistry.getInstrumentation().targetContext
-        File(ctx.filesDir, "contour_state.json").writeText(
+        // through the repository: it's already loaded in this process, so a file write alone wouldn't count
+        com.contour.eq.data.Repository.get(ctx).importJson(
             """{"motionLighting":false,"onboarded":true,"defaultProfileId":"preset.vshape","favorites":["preset.vshape","preset.late_night"],"lastSeenVersion":2000000000}"""
         )
         ActivityScenario.launch(MainActivity::class.java).use {
