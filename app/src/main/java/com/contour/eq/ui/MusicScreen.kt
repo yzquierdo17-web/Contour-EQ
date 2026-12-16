@@ -2,6 +2,7 @@ package com.contour.eq.ui
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -265,19 +266,23 @@ private fun FullPlayer(repo: Repository, state: AppState, player: Player, ps: PS
     var view by remember { mutableIntStateOf(0) } // 0 art, 1 lyrics, 2 queue
     var dragging by remember { mutableStateOf<Float?>(null) }
     val md = ps.item?.mediaMetadata
-    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-            Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 20.dp)) {
+            Column(
+                Modifier.fillMaxSize()
+                    .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Accent.copy(alpha = 0.16f), androidx.compose.ui.graphics.Color.Transparent), endY = 900f))
+                    .systemBarsPadding().padding(horizontal = 20.dp),
+            ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = onClose) { Icon(Icons.Filled.KeyboardArrowDown, "Close") }
                     Text("Contour Player", modifier = Modifier.weight(1f), textAlign = TextAlign.Center, color = TextDim, style = MaterialTheme.typography.labelLarge)
                     IconButton(onClick = { view = if (view == 2) 0 else 2 }) { Icon(Icons.Filled.QueueMusic, "Queue", tint = if (view == 2) Accent else MaterialTheme.colorScheme.onSurface) }
                 }
-                Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
                     when (view) {
                         1 -> LyricsView(lyrics, ps.position)
                         2 -> QueueView(player, ps)
-                        else -> ItemArt(ps.item, 300.dp, px = 900, corner = 22.dp)
+                        else -> ItemArt(ps.item, minOf(maxWidth, maxHeight, 360.dp), px = 900, corner = 22.dp) // art shrinks to fit small screens
                     }
                 }
                 Text(md?.title?.toString() ?: "", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -300,7 +305,7 @@ private fun FullPlayer(repo: Repository, state: AppState, player: Player, ps: PS
                         Icon(if (ps.repeat == Player.REPEAT_MODE_ONE) Icons.Filled.RepeatOne else Icons.Filled.Repeat, "Repeat", tint = if (ps.repeat != 0) Accent else TextDim)
                     }
                 }
-                Row(Modifier.chipScroll().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.chipScroll().padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     DepthChip("Lyrics", view == 1, onClick = { view = if (view == 1) 0 else 1 })
                     DepthChip(if (sleepEnd) "Stops after this song" else if (sleepUntil != null) "Sleep timer on" else "Sleep", sleepEnd || sleepUntil != null, onClick = {
                         when {
@@ -315,7 +320,7 @@ private fun FullPlayer(repo: Repository, state: AppState, player: Player, ps: PS
                     if (state.player.effects && state.enabled) "${tr("Sound:")} $profile · ${tr("effects run inside the player")}" else tr("Effects off in the player"),
                     color = TextDim, style = MaterialTheme.typography.bodySmall,
                 )
-                Row(Modifier.chipScroll().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.chipScroll().padding(top = 4.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     DepthChip("Effects", state.player.effects, onClick = { repo.setLook { it.copy(player = it.player.copy(effects = !it.player.effects)) } })
                     DepthChip("Volume match", state.player.replayGain, onClick = { repo.setLook { it.copy(player = it.player.copy(replayGain = !it.player.replayGain)) } })
                     listOf(0, 3, 6, 10).forEach { f ->

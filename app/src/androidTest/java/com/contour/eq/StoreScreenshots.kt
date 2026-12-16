@@ -112,7 +112,12 @@ class StoreScreenshots {
     private fun playerTour(t: String) {
         compose.onNodeWithTag("nav_Music").performClick()
         maybe("$t-20-music-library") { waitForText("Midnight Drive") }
-        maybe("$t-21-music-playing") { compose.onNodeWithText("Midnight Drive").performClick(); Thread.sleep(2500) }
+        maybe("$t-21-music-playing") {
+            compose.waitUntil(10_000) { com.contour.eq.player.PlayerHub.player != null }
+            compose.onNodeWithText("Midnight Drive").performClick()
+            // the mini player shows the title a second time once it's playing
+            compose.waitUntil(15_000) { compose.onAllNodesWithText("Midnight Drive").fetchSemanticsNodes().size >= 2 }
+        }
         maybe("$t-22-full-player") {
             compose.onAllNodes(hasText("Midnight Drive"))[1].performClick(); waitForText("Volume match")
         }
@@ -160,6 +165,12 @@ class StoreScreenshots {
             """{"motionLighting":false,"onboarded":true,"defaultProfileId":"preset.vshape","favorites":["preset.vshape","preset.late_night"],"lastSeenVersion":2000000000,"hideNowPlayingHint":true}"""
         )
         addTestSongs()
+        // first-run setup screen
+        repo.importJson("""{"motionLighting":false,"onboarded":false}""")
+        ActivityScenario.launch(MainActivity::class.java).use { Thread.sleep(2500); shot("dark-00-welcome") }
+        repo.importJson(
+            """{"motionLighting":false,"onboarded":true,"defaultProfileId":"preset.vshape","favorites":["preset.vshape","preset.late_night"],"lastSeenVersion":2000000000,"hideNowPlayingHint":true}"""
+        )
         ActivityScenario.launch(MainActivity::class.java).use { tour("dark"); playerTour("dark") }
         repo.setLook { it.copy(themeMode = "light") }
         ActivityScenario.launch(MainActivity::class.java).use { tour("light"); playerTour("light") }
