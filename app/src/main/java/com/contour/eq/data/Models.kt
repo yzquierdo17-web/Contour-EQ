@@ -231,6 +231,25 @@ data class AppState(
     val deletedProfiles: Set<String> = emptySet(),
     /** Android 16 Live Update notification (status bar chip, lock screen). */
     val liveNotification: Boolean = true,
+    val playlists: List<Playlist> = emptyList(),
+    val hideNowPlayingHint: Boolean = false,
+    val player: PlayerSettings = PlayerSettings(),
+)
+
+@Serializable
+data class Playlist(val id: String, val name: String, val songs: List<Long> = emptyList())
+
+@Serializable
+data class PlayerSettings(
+    /** Fade out the end and fade in the start of each song, seconds (0 = off). */
+    val fadeSeconds: Int = 0,
+    /** Use ReplayGain tags to even out loudness between songs. */
+    val replayGain: Boolean = true,
+    /** Run Contour's effects inside the player (no capture, no lag). */
+    val effects: Boolean = true,
+    val shuffle: Boolean = false,
+    /** 0 off, 1 all, 2 one (Player.REPEAT_MODE_*). */
+    val repeat: Int = 0,
 )
 
 /**

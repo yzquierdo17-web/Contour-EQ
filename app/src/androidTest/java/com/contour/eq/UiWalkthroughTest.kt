@@ -147,9 +147,14 @@ class UiWalkthroughTest {
             tap("open app picker", "Add app")
             waitForText("Choose an app")
             tap("close app picker", "Close")
+            see("music apps card", "Music apps")
 
             // --- Profiles ---
             tapTag("open profiles", "nav_Profiles")
+            waitForText("AutoEQ")
+            tapTag("music tab", "nav_Music")
+            waitForText("Allow access to your music")
+            tapTag("back to profiles", "nav_Profiles")
             waitForText("AutoEQ")
             tap("open sync", "Show my code")
             waitForText("On the other phone: Profiles → Sync → Enter a code.")

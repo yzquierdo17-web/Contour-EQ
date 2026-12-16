@@ -66,6 +66,7 @@ fun DevicesScreen(repo: Repository, state: AppState, current: OutputDevice) {
         item {
             CorrectionCard(repo, current, state.deviceCorrections[current.key], current.key in state.autoChecked, state.autoCorrection)
         }
+        item { MusicAppsCard(repo, state) }
         item {
             SectionCard {
                 IconTitle(Icons.Filled.Tune, "By output type")

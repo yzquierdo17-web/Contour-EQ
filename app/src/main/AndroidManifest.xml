@@ -18,6 +18,10 @@
     <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
     <!-- AutoEQ database search -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Contour Player -->
+    <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <!-- phone-to-phone sync on the same Wi-Fi -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
@@ -33,6 +37,26 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
     <queries>
+        <package android:name="com.spotify.music" />
+        <package android:name="com.google.android.apps.youtube.music" />
+        <package android:name="com.amazon.mp3" />
+        <package android:name="com.aspiro.tidal" />
+        <package android:name="com.apple.android.music" />
+        <package android:name="deezer.android.app" />
+        <package android:name="com.pandora.android" />
+        <package android:name="com.soundcloud.android" />
+        <package android:name="com.maxmpz.audioplayer" />
+        <package android:name="com.google.android.youtube" />
+        <package android:name="com.qobuz.music" />
+        <package android:name="com.audible.application" />
+        <package android:name="au.com.shiftyjelly.pocketcasts" />
+        <package android:name="com.extreamsd.usbaudioplayerpro" />
+        <package android:name="com.sirius" />
+        <package android:name="com.iheartradio.android.modules.music" />
+        <package android:name="com.anghami" />
+        <package android:name="com.napster.android" />
+        <package android:name="com.neutroncode.mp" />
+        <package android:name="in.krosbits.musicolet" />
         <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
@@ -109,6 +133,28 @@
             android:exported="true"
             android:multiprocess="false"
             android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
+
+        <service
+            android:name=".player.ContourPlayerService"
+            android:exported="true"
+            android:foregroundServiceType="mediaPlayback">
+            <intent-filter>
+                <action android:name="androidx.media3.session.MediaLibraryService" />
+                <action android:name="android.media.browse.MediaBrowserService" />
+            </intent-filter>
+        </service>
+
+        <meta-data android:name="com.google.android.gms.car.application" android:resource="@xml/automotive_app_desc" />
+
+        <receiver
+            android:name=".service.NowPlayingWidget"
+            android:exported="false"
+            android:label="Contour Now Playing">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_now_playing_info" />
+        </receiver>
 
         <service
             android:name=".service.MediaListener"

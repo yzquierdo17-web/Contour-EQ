@@ -121,8 +121,47 @@ class Repository private constructor(context: Context) {
     val clock: StateFlow<Pair<Int, Int>> = _clock.asStateFlow()
     fun tickClock() { _clock.value = nowClock() }
 
+    // ---- now playing (any app, or Contour Player) ----
+    private val _externalPlaying = MutableStateFlow<NowPlaying?>(null)
+    private val _contourPlaying = MutableStateFlow<NowPlaying?>(null)
+    private val _nowPlaying = MutableStateFlow<NowPlaying?>(null)
+    /** What's playing: Contour Player if it's playing, else another app (playing first, then the last paused). */
+    val nowPlaying: StateFlow<NowPlaying?> = _nowPlaying.asStateFlow()
+    fun onExternalPlaying(np: NowPlaying?) { _externalPlaying.value = np; pickNowPlaying() }
+    fun onContourPlaying(np: NowPlaying?) { _contourPlaying.value = np; pickNowPlaying() }
+    private fun pickNowPlaying() {
+        val c = _contourPlaying.value; val e = _externalPlaying.value
+        val np = when {
+            c?.playing == true -> c
+            e?.playing == true -> e
+            else -> c ?: e
+        }
+        _nowPlaying.value = np
+        playingPkg.value = np?.takeIf { it.playing }?.pkg
+    }
+
+    /** True while Contour Player is playing: it applies the effects itself, so the system-wide chain steps aside. */
+    private val _playerActive = MutableStateFlow(false)
+    val playerActive: StateFlow<Boolean> = _playerActive.asStateFlow()
+    fun setPlayerActive(on: Boolean) { _playerActive.value = on }
+
+    /** Pause when the current song ends (Contour Player, or the playing app). */
+    private val _sleepEndOfSong = MutableStateFlow(false)
+    val sleepEndOfSong: StateFlow<Boolean> = _sleepEndOfSong.asStateFlow()
+    fun setSleepEndOfSong(on: Boolean) { _sleepEndOfSong.value = on }
+
+    /** Package of the app that's playing right now (for per-app profiles that follow the music). */
+    private val playingPkg = MutableStateFlow<String?>(null)
+
     /** Everything besides [state] that can change what plays; engines watch this. */
-    val liveInputs: Flow<Any?> = combine(_preview, _finder, _genre, _clock) { a, b, c, d -> listOf(a, b, c, d) }
+    val liveInputs: Flow<Any?> = combine(_preview, _finder, _genre, _clock, playingPkg) { a, b, c, d, e -> listOf(a, b, c, d, e) }
+
+    /** A per-app profile for the app playing music, even when it's in the background. */
+    fun playingAppProfile(s: AppState = _state.value): String? {
+        val np = _nowPlaying.value ?: return null
+        if (!s.perAppEnabled || !np.playing || np.isContour) return null
+        return s.appProfiles[np.pkg]
+    }
 
     fun genreProfile(s: AppState = _state.value, g: String? = _genre.value): String? {
         if (!s.genreEnabled || g == null) return null
@@ -151,6 +190,7 @@ class Repository private constructor(context: Context) {
         _preview.value
             ?: (if (chatOverride(s)) s.chatProfileId else null)
             ?: overridingApp(s, app)?.let { s.appProfiles[it] }
+            ?: playingAppProfile(s)?.takeIf { exists(it, s) }
             ?: genreProfile(s)?.takeIf { exists(it, s) }
             ?: timeProfile(s)?.takeIf { exists(it, s) }
             ?: s.deviceProfiles[device.key] ?: s.kindProfiles[device.kind] ?: s.defaultProfileId
@@ -542,4 +582,24 @@ object Sync {
             appProfiles = other.appProfiles + mine.appProfiles,
         ) to changed
     }
+}
+
+/** A track playing in some app (or in Contour Player). */
+data class NowPlaying(
+    val pkg: String,
+    val appLabel: String,
+    val title: String,
+    val artist: String?,
+    val album: String?,
+    val art: android.graphics.Bitmap?,
+    val playing: Boolean,
+    val positionMs: Long,
+    val durationMs: Long,
+    /** SystemClock.elapsedRealtime() when [positionMs] was measured, so the UI can extrapolate. */
+    val measuredAt: Long,
+    val speed: Float = 1f,
+    val isContour: Boolean = false,
+) {
+    fun positionNow(now: Long = android.os.SystemClock.elapsedRealtime()): Long =
+        if (!playing) positionMs else (positionMs + ((now - measuredAt) * speed).toLong()).let { if (durationMs > 0) it.coerceAtMost(durationMs) else it }
 }

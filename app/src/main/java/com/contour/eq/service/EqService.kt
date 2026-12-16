@@ -136,6 +136,9 @@ class EqService : Service() {
         }
 
         scope.launch { repo.sleepUntil.collect { runSleep(it) } }
+        scope.launch {
+            combine(repo.nowPlaying, repo.state, repo.currentDevice) { _, _, _ -> Unit }.collect { NowPlayingWidget.updateAll(this@EqService) }
+        }
         // time rules: re-check every minute, on the minute
         scope.launch {
             while (true) {
@@ -184,7 +187,8 @@ class EqService : Service() {
             combine(
                 combine(
                     repo.state, repo.currentDevice, repo.volume, repo.foregroundApp,
-                    combine(repo.bypass, repo.inChat, repo.proStatus) { b, c, pro -> Triple(b, c, pro.running) },
+                    // Contour Player applies the effects itself while playing, so the system chain steps aside
+                    combine(repo.bypass, repo.inChat, repo.proStatus, repo.playerActive) { b, c, pro, pl -> Triple(b || pl, c, pro.running) },
                 ) { s, device, vol, app, flags ->
                     com.contour.eq.ui.I18n.apply(s.language)
                     val bypass = flags.first || flags.third

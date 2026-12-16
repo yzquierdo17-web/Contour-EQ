@@ -64,6 +64,7 @@ class MainActivity : ComponentActivity() {
 
         forwardSession(intent)
         readLink(intent)
+        readTab(intent)
         // Motion lighting follows the setting while the app is on screen
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.RESUMED) {
@@ -96,6 +97,18 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         forwardSession(intent)
         readLink(intent)
+        readTab(intent)
+    }
+
+    private fun readTab(intent: Intent?) {
+        intent?.getIntExtra(EXTRA_TAB, -1)?.takeIf { it >= 0 }?.let { requestedTab.value = it }
+    }
+
+    companion object {
+        const val EXTRA_TAB = "com.contour.eq.TAB"
+        const val TAB_MUSIC = 1
+        /** A tab another screen (widget, player notification) asked to open. */
+        val requestedTab = kotlinx.coroutines.flow.MutableStateFlow(-1)
     }
 
     /** A shared profile link (contoureq://profile/...) opened from chat, browser or camera. */
@@ -159,6 +172,7 @@ private data class Tab(val label: String, val icon: ImageVector)
 
 private val tabs = listOf(
     Tab("EQ", Icons.Filled.Equalizer),
+    Tab("Music", Icons.Filled.MusicNote),
     Tab("Effects", Icons.Filled.GraphicEq),
     Tab("Devices", Icons.Filled.Devices),
     Tab("Profiles", Icons.Filled.LibraryMusic),
@@ -205,6 +219,8 @@ fun MainScreen(repo: Repository, sharedLink: String? = null, onLinkHandled: () -
     val appLabel = overridePkg?.let { remember(it) { ForegroundAppTracker.labelOf(context, it) } }
     val overrideLabel = if (chatActive) "Voice chat" else appLabel
     var tab by rememberSaveable { mutableIntStateOf(0) }
+    val wantTab by MainActivity.requestedTab.collectAsStateWithLifecycle()
+    LaunchedEffect(wantTab) { if (wantTab >= 0) { tab = wantTab; MainActivity.requestedTab.value = -1 } }
 
     val profile = repo.activeProfile(state, device, fgApp)
 
@@ -282,8 +298,9 @@ fun MainScreen(repo: Repository, sharedLink: String? = null, onLinkHandled: () -
             Box(Modifier.weight(1f)) {
             when (current) {
                 0 -> EqScreen(repo, profile, device, volume, profiles, overrideLabel, overridePkg, state, chatActive)
-                1 -> EffectsScreen(repo, profile, state, status, volume)
-                2 -> DevicesScreen(repo, state, device)
+                1 -> MusicScreen(repo, state)
+                2 -> EffectsScreen(repo, profile, state, status, volume)
+                3 -> DevicesScreen(repo, state, device)
                 else -> ProfilesScreen(repo, state, profile, device)
             }
             }

@@ -77,7 +77,10 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    kotlinOptions { jvmTarget = "17" }
+    kotlinOptions {
+        jvmTarget = "17"
+        freeCompilerArgs += listOf("-opt-in=androidx.media3.common.util.UnstableApi")
+    }
     // Emulator UI tests run against the release build: the exact APK that gets installed
     testBuildType = "releaseTest"
 
@@ -87,6 +90,9 @@ android {
         buildConfig = true
     }
     lint {
+        // Media3's @UnstableApi (audio processors, renderers) is used on purpose in the player.
+        disable += "UnsafeOptInUsageError"
+
         checkReleaseBuilds = false
         abortOnError = false
     }
@@ -108,6 +114,11 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     // Watchdog that restarts the EQ if the phone stops it in the background
     implementation("androidx.work:work-runtime-ktx:2.10.0")
+    // Contour Player
+    implementation("androidx.media3:media3-exoplayer:1.5.1")
+    implementation("androidx.media3:media3-session:1.5.1")
+    implementation("androidx.media3:media3-common:1.5.1")
+    implementation("androidx.media3:media3-extractor:1.5.1")
     // Pro engine setup without root
     implementation("dev.rikka.shizuku:api:13.1.5")
     implementation("dev.rikka.shizuku:provider:13.1.5")

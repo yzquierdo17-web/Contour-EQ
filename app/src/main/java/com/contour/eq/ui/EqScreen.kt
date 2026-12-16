@@ -206,6 +206,7 @@ fun EqScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item { UpdateBanner() }
+            item { NowPlayingCard(repo, state, profile.name) }
             if (suggestion != null) {
                 item { SuggestionCard(repo, suggestion.first, suggestion.second, profiles) }
             }
