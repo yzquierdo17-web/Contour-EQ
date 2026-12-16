@@ -9,6 +9,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.semantics.getOrNull
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -69,8 +70,17 @@ class StoreScreenshots {
         ActivityScenario.launch(MainActivity::class.java).use {
             waitForText("Hold to compare")
             shot("1-eq")
+            runCatching {
+                compose.onAllNodes(androidx.compose.ui.test.hasScrollToNodeAction())[0]
+                    .performScrollToNode(androidx.compose.ui.test.hasText("Parametric"))
+            }
+            waitForText("Parametric")
             compose.onNodeWithText("Parametric").performClick()
             shot("2-parametric")
+            runCatching {
+                compose.onAllNodes(androidx.compose.ui.test.hasScrollToNodeAction())[0]
+                    .performScrollToNode(androidx.compose.ui.test.hasText("Hold to compare"))
+            }
             compose.onNodeWithTag("nav_Effects").performClick()
             waitForText("Pro engine")
             shot("3-effects")
