@@ -17,15 +17,20 @@ jobs:
       - name: Play upload key (only if the secret is set)
         shell: bash
         env:
-          KS: ${{ secrets.UPLOAD_KEYSTORE_B64 }}
+          KEY: ${{ secrets.PLAY_UPLOAD_KEY }}
         run: |
-          if [ -n "$KS" ]; then echo "$KS" | base64 -d > "$RUNNER_TEMP/upload.jks"; echo "UPLOAD_STORE_FILE=$RUNNER_TEMP/upload.jks" >> "$GITHUB_ENV"; fi
+          # secret format: <password>:<base64 of upload.jks>
+          if [ -n "$KEY" ]; then
+            printf '%s' "${KEY#*:}" | tr -d ' \n\r' | base64 -d > "$RUNNER_TEMP/upload.jks"
+            PW="${KEY%%:*}"
+            echo "::add-mask::$PW"
+            { echo "UPLOAD_STORE_FILE=$RUNNER_TEMP/upload.jks"; echo "UPLOAD_STORE_PASSWORD=$PW"; echo "UPLOAD_KEY_PASSWORD=$PW"; echo "UPLOAD_KEY_ALIAS=upload"; } >> "$GITHUB_ENV"
+            echo "Play bundle will be signed with your private upload key."
+          else
+            echo "No PLAY_UPLOAD_KEY secret: Play bundle uses the public test key."
+          fi
       - name: Build, test
         shell: bash
-        env:
-          UPLOAD_STORE_PASSWORD: ${{ secrets.UPLOAD_STORE_PASSWORD }}
-          UPLOAD_KEY_ALIAS: ${{ secrets.UPLOAD_KEY_ALIAS }}
-          UPLOAD_KEY_PASSWORD: ${{ secrets.UPLOAD_KEY_PASSWORD }}
         run: |
           set -o pipefail
           ./gradlew assembleRelease :app:bundlePlay testDebugUnitTest --stacktrace 2>&1 | tee build.log
