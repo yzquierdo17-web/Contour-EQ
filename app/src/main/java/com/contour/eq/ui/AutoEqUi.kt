@@ -63,7 +63,7 @@ fun CorrectionCard(repo: Repository, device: OutputDevice, correction: Correctio
                     InfoTip("Target sound", "AutoEQ makes your headphones match a reference sound. Harman is the research-based default most people like. Neutral removes Harman's bass lift, Warm and Bright tilt it, Bass lover adds more low end.")
                 }
                 Row(
-                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 6.dp),
+                    Modifier.fillMaxWidth().chipScroll().padding(vertical = 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Targets.all.forEach { (id, label) ->
@@ -128,7 +128,7 @@ fun CorrectionCard(repo: Repository, device: OutputDevice, correction: Correctio
             Spacer(Modifier.height(8.dp))
             Text("Quick pick", style = MaterialTheme.typography.bodyMedium)
             Row(
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 6.dp),
+                Modifier.fillMaxWidth().chipScroll().padding(vertical = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 recent.forEach { c ->

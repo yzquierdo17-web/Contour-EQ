@@ -101,7 +101,7 @@ fun MusicScreen(repo: Repository, state: AppState) {
                     query, { query = it }, singleLine = true, modifier = Modifier.fillMaxWidth(),
                     placeholder = { Text("Search your music") }, leadingIcon = { Icon(Icons.Filled.Search, null) },
                 )
-                Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.chipScroll().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Section.entries.forEach { s -> DepthChip(s.label, section == s && query.isBlank(), onClick = { section = s; query = "" }) }
                 }
             } else {
@@ -300,7 +300,7 @@ private fun FullPlayer(repo: Repository, state: AppState, player: Player, ps: PS
                         Icon(if (ps.repeat == Player.REPEAT_MODE_ONE) Icons.Filled.RepeatOne else Icons.Filled.Repeat, "Repeat", tint = if (ps.repeat != 0) Accent else TextDim)
                     }
                 }
-                Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.chipScroll().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     DepthChip("Lyrics", view == 1, onClick = { view = if (view == 1) 0 else 1 })
                     DepthChip(if (sleepEnd) "Stops after this song" else if (sleepUntil != null) "Sleep timer on" else "Sleep", sleepEnd || sleepUntil != null, onClick = {
                         when {
@@ -315,7 +315,7 @@ private fun FullPlayer(repo: Repository, state: AppState, player: Player, ps: PS
                     if (state.player.effects && state.enabled) "${tr("Sound:")} $profile · ${tr("effects run inside the player")}" else tr("Effects off in the player"),
                     color = TextDim, style = MaterialTheme.typography.bodySmall,
                 )
-                Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.chipScroll().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     DepthChip("Effects", state.player.effects, onClick = { repo.setLook { it.copy(player = it.player.copy(effects = !it.player.effects)) } })
                     DepthChip("Volume match", state.player.replayGain, onClick = { repo.setLook { it.copy(player = it.player.copy(replayGain = !it.player.replayGain)) } })
                     listOf(0, 3, 6, 10).forEach { f ->

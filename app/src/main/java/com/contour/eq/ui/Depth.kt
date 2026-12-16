@@ -4,6 +4,10 @@ import android.graphics.BlurMaskFilter
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.composed
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
@@ -219,3 +223,27 @@ fun DrawScope.drawBar3d(x: Float, w: Float, bottom: Float, height: Float, color:
     }
     drawPath(cap, color.copy(alpha = 0.8f))
 }
+
+
+/** Horizontal scroll for chip rows, with soft fades at the edges that still have more to show. */
+fun Modifier.chipScroll(): Modifier = composed {
+    val state = androidx.compose.foundation.rememberScrollState()
+    this.horizontalScrollFaded(state)
+}
+
+fun Modifier.horizontalScrollFaded(state: androidx.compose.foundation.ScrollState): Modifier = this
+    .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+    .drawWithContent {
+        drawContent()
+        val fade = 28.dp.toPx()
+        if (state.value > 0) drawRect(
+            androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Color.Transparent, Color.Black), 0f, fade),
+            size = androidx.compose.ui.geometry.Size(fade, size.height), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn,
+        )
+        if (state.value < state.maxValue) drawRect(
+            androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Color.Black, Color.Transparent), size.width - fade, size.width),
+            topLeft = androidx.compose.ui.geometry.Offset(size.width - fade, 0f),
+            size = androidx.compose.ui.geometry.Size(fade, size.height), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn,
+        )
+    }
+    .horizontalScroll(state)

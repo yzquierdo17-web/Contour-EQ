@@ -212,7 +212,12 @@ fun ProEngineCard(repo: Repository, state: AppState) {
             "Apps that block audio capture (like Spotify and Chrome) would go silent if muted, so they keep playing normally without Pro effects.",
             color = TextDim, style = MaterialTheme.typography.bodySmall,
         )
-        pro.excluded.sorted().forEach { pkg ->
+        val installed = remember(pro.excluded) {
+            pro.excluded.filter { runCatching { context.packageManager.getApplicationInfo(it, 0) }.isSuccess }
+                .sortedBy { ForegroundAppTracker.labelOf(context, it).lowercase() }
+        }
+        if (installed.isEmpty()) Text("None of these apps are installed.", color = TextDim, style = MaterialTheme.typography.bodySmall)
+        installed.forEach { pkg ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(remember(pkg) { ForegroundAppTracker.labelOf(context, pkg) }, Modifier.weight(1f))
                 IconButton(onClick = { repo.setPro { it.copy(excluded = it.excluded - pkg) } }) {
@@ -248,10 +253,10 @@ private fun SetupStep(done: Boolean, title: String, hint: String, action: Pair<S
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
             Text(hint, color = TextDim, style = MaterialTheme.typography.bodySmall)
-        }
-        if (action != null) {
-            Spacer(Modifier.width(8.dp))
-            DepthChip(action.first, false, onClick = action.second)
+            if (action != null) {
+                Spacer(Modifier.height(6.dp))
+                DepthChip(action.first, false, onClick = action.second)
+            }
         }
     }
 }

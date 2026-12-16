@@ -86,7 +86,7 @@ class StoreScreenshots {
         shot("$t-05-effects-sound")
         maybe("$t-06-effects-pro") { compose.onNodeWithTag("fx_Pro").performClick(); waitForText("Pro engine") }
         maybe("$t-07-effects-dynamic") { scrollTo("Dynamic EQ") }
-        maybe("$t-08-effects-automation") { compose.onNodeWithTag("fx_Automation").performClick(); waitForText("Smart switching") }
+        maybe("$t-08-effects-automation") { compose.onNodeWithTag("fx_Smart").performClick(); waitForText("Smart switching") }
         maybe("$t-09-effects-app") { compose.onNodeWithTag("fx_App").performClick(); waitForText("Appearance") }
         compose.onNodeWithTag("nav_Devices").performClick()
         waitForText("Playing through")

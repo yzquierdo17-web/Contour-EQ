@@ -219,7 +219,7 @@ fun EffectsScreen(repo: Repository, profile: EqProfile, state: AppState, status:
                         Text("Fade out and pause after:", color = TextDim, style = MaterialTheme.typography.bodySmall)
                         Spacer(Modifier.height(8.dp))
                         Row(
-                            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            Modifier.fillMaxWidth().chipScroll(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             listOf(15, 30, 45, 60, 90).forEach { m -> DepthChip("$m min", false, onClick = { repo.startSleep(m) }) }
@@ -258,7 +258,7 @@ fun EffectsScreen(repo: Repository, profile: EqProfile, state: AppState, status:
                         }
                     }
                     Text("Language", style = MaterialTheme.typography.bodyMedium)
-                    Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(Modifier.chipScroll().padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         I18n.CHOICES.forEach { (id, label) ->
                             DepthChip(label, state.language == id, onClick = { repo.setLook { it.copy(language = id) } })
                         }
@@ -372,8 +372,10 @@ private fun StatusLine(label: String, value: String, good: Boolean) {
 private fun FxSectionBar(selected: Int, onSelect: (Int) -> Unit) {
     val sections = listOf(
         Icons.Filled.Tune to "Sound", Icons.Filled.AutoAwesome to "Pro",
-        Icons.Filled.AutoMode to "Automation", Icons.Filled.Palette to "App",
+        Icons.Filled.AutoMode to "Smart", Icons.Filled.Palette to "App",
     )
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
+    val roomy = maxWidth >= 360.dp
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).sunken(16.dp).padding(4.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -391,10 +393,13 @@ private fun FxSectionBar(selected: Int, onSelect: (Int) -> Unit) {
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(icon, null, Modifier.size(16.dp), tint = if (on) Accent else TextDim)
-                Spacer(Modifier.width(5.dp))
-                Text(label, style = MaterialTheme.typography.labelMedium, color = if (on) MaterialTheme.colorScheme.onSurface else TextDim, maxLines = 1)
+                if (roomy || on) {
+                    Icon(icon, null, Modifier.size(16.dp), tint = if (on) Accent else TextDim)
+                    Spacer(Modifier.width(4.dp))
+                }
+                Text(label, style = MaterialTheme.typography.labelMedium, color = if (on) MaterialTheme.colorScheme.onSurface else TextDim, maxLines = 1, softWrap = false)
             }
         }
+    }
     }
 }

@@ -3,6 +3,8 @@ package com.contour.eq.ui
 /** Portuguese (Brazil) and French for the app's fixed text. Keys are the English originals. */
 object Translations {
     val PT: Map<String, String> = mapOf(
+        "Smart" to "Auto",
+        "None of these apps are installed." to "Nenhum desses apps está instalado.",
         "Sound" to "Som",
         "Automation" to "Automação",
         "App" to "App",
@@ -527,6 +529,8 @@ object Translations {
     )
 
     val FR: Map<String, String> = mapOf(
+        "Smart" to "Auto",
+        "None of these apps are installed." to "Aucune de ces applis n'est installée.",
         "Sound" to "Son",
         "Automation" to "Automatisation",
         "App" to "Appli",

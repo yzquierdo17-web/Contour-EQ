@@ -51,6 +51,8 @@ object I18n {
     fun map(code: String): Map<String, String> = MAPS[code] ?: emptyMap()
 
     val ES_MAP: Map<String, String> = mapOf(
+        "Smart" to "Auto",
+        "None of these apps are installed." to "Ninguna de estas apps está instalada.",
         "Sound" to "Sonido",
         "Automation" to "Automático",
         "App" to "App",

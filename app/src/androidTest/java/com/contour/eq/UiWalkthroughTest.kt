@@ -139,7 +139,7 @@ class UiWalkthroughTest {
             tap("add dynamic band", "+ De-ess")
             see("dynamic band added", "Band 1 · 7 kHz")
             see("convolution card", "Load WAV")
-            tapTag("automation section", "fx_Automation")
+            tapTag("automation section", "fx_Smart")
             tap("start sleep timer", "15 min")
             tap("cancel sleep timer", "Cancel")
             see("smart switching", "Add time rule")

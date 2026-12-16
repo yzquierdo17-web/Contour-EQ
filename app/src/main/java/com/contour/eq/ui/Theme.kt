@@ -84,5 +84,11 @@ fun ContourTheme(content: @Composable () -> Unit) {
             outline = Color(0xFF3A3F4C),
         )
     }
-    MaterialTheme(colorScheme = scheme, content = content)
+    MaterialTheme(colorScheme = scheme) {
+        // Text outside a Surface would otherwise default to black, unreadable on the dark theme
+        androidx.compose.runtime.CompositionLocalProvider(
+            androidx.compose.material3.LocalContentColor provides scheme.onSurface,
+            content = content,
+        )
+    }
 }

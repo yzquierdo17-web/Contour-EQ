@@ -121,7 +121,11 @@ fun EqScreen(
                     color = TextDim, style = MaterialTheme.typography.bodySmall,
                 )
                 Spacer(Modifier.height(10.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+                androidx.compose.foundation.layout.FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
                     Box(
                         modifier = Modifier
                             .then(if (bypassed) Modifier.sunken(14.dp) else Modifier.raised(14.dp, 8.dp))
@@ -140,11 +144,8 @@ fun EqScreen(
                             style = MaterialTheme.typography.bodyMedium,
                         )
                     }
-                    Spacer(Modifier.weight(1f))
                     DepthChip("Find", false, onClick = { showFinder = true })
-                    Spacer(Modifier.width(6.dp))
                     DepthChip("Meter", showMeter, onClick = { if (showMeter) showMeter = false else withMic("meter") { showMeter = true } })
-                    Spacer(Modifier.width(6.dp))
                     DepthChip("Spectrum", showSpectrum, onClick = { if (showSpectrum) showSpectrum = false else withMic("spectrum") { showSpectrum = true } })
                 }
                 if (showMeter) {

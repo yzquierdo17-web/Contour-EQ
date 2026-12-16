@@ -191,7 +191,7 @@ fun ProfilesScreen(repo: Repository, state: AppState, active: EqProfile, device:
                     leadingIcon = { Icon(Icons.Filled.Search, null) },
                 )
                 Row(
-                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 8.dp),
+                    Modifier.fillMaxWidth().chipScroll().padding(vertical = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     (listOf(Library.ALL to "All", Library.FAVORITES to "★ Favorites", Library.CUSTOM to "Mine", Library.AUTOEQ to "AutoEQ", Library.BUILT_IN to "Built-in") +
@@ -408,7 +408,7 @@ private fun FolderDialog(current: String?, existing: List<String>, onSet: (Strin
             Column {
                 OutlinedTextField(name, { name = it }, singleLine = true, placeholder = { Text("Gaming, Music, Car…") })
                 if (existing.isNotEmpty()) {
-                    Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(Modifier.chipScroll().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         existing.forEach { f -> DepthChip(f, name == f, onClick = { name = f }) }
                     }
                 }

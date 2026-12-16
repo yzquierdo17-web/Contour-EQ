@@ -129,7 +129,7 @@ fun DynamicEqCard(repo: Repository, profile: EqProfile, proRunning: Boolean) {
             LabeledSlider("Q (width)", b.q, String.format(Locale.US, "%.1f", b.q), 0.5..6.0, onChange = { set(b.copy(q = (it * 10).roundToInt() / 10.0)) })
         }
         Spacer(Modifier.height(8.dp))
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.chipScroll(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (profile.dynamicBands.size < com.contour.eq.dsp.ProPlan.MAX_DYNAMIC) {
                 DynamicBand.PRESETS.forEach { (label, band) ->
                     DepthChip("+ " + tr(label), false, onClick = { repo.editActive { it.copy(dynamicBands = it.dynamicBands + band) } })
@@ -270,7 +270,7 @@ fun SmartSwitchingCard(repo: Repository, state: AppState) {
                 }) { Text("Add") }
             }
             if (state.genreRules.isEmpty()) {
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.chipScroll(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("Hip hop", "Rock", "Classical", "Podcast").forEach { k -> DepthChip(k, false, onClick = { newKeyword = k }) }
                 }
             }
