@@ -123,7 +123,9 @@ class StoreScreenshots {
         }
         runCatching { compose.onNodeWithContentDescription("Close").performClick() }
         compose.onNodeWithTag("nav_EQ").performClick()
-        maybe("$t-23-eq-now-playing") { waitForText("Contour Player") }
+        maybe("$t-23-eq-now-playing") {
+            compose.waitUntil(15_000) { compose.onAllNodes(hasText("Contour Player", substring = true)).fetchSemanticsNodes().isNotEmpty() }
+        }
         runCatching { com.contour.eq.player.PlayerHub.player?.let { p -> InstrumentationRegistry.getInstrumentation().runOnMainSync { p.pause() } } }
     }
 
