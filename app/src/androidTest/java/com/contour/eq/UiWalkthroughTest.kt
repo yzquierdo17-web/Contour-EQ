@@ -68,6 +68,16 @@ class UiWalkthroughTest {
         return listOfNotNull(own) + n.children.flatMap { collectTexts(it) }
     }
 
+    /** Taps a button in a dialog: no scrolling, which would move the screen behind it. */
+    private fun tapInDialog(step: String, text: String) {
+        try {
+            waitForText(text)
+            compose.onNodeWithText(text).performClick()
+        } catch (e: Throwable) {
+            throw AssertionError("STEP '$step' failed tapping '$text': ${e.message} || ${context()}", e)
+        }
+    }
+
     /** Scrolls to a text and checks it's there. */
     private fun see(step: String, text: String) {
         try {
@@ -114,7 +124,7 @@ class UiWalkthroughTest {
             tap("graphic tab", "Graphic")
             tap("open band finder", "Find")
             waitForText("Band finder")
-            tap("close band finder", "Close")
+            tapInDialog("close band finder", "Close")
 
             // --- Effects ---
             tapTag("open effects", "nav_Effects")
@@ -142,7 +152,7 @@ class UiWalkthroughTest {
             waitForText("AutoEQ")
             tap("open sync", "Show my code")
             waitForText("On the other phone: Profiles → Sync → Enter a code.")
-            tap("close sync", "Cancel")
+            tapInDialog("close sync", "Cancel")
 
             // --- back to EQ, still alive ---
             tapTag("back to EQ", "nav_EQ")

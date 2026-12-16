@@ -9,6 +9,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.semantics.getOrNull
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -28,8 +29,20 @@ class StoreScreenshots {
     @get:Rule
     val compose = createEmptyComposeRule()
 
-    private fun waitForText(text: String) =
-        compose.waitUntil(15_000) { compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
+    private fun waitForText(text: String) {
+        try {
+            compose.waitUntil(20_000) { compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
+        } catch (e: Throwable) {
+            val screen = runCatching {
+                compose.onAllNodes(androidx.compose.ui.test.isRoot()).fetchSemanticsNodes().joinToString(" || ") { texts(it).take(30).joinToString(" / ") }
+            }.getOrElse { "?" }
+            throw AssertionError("SCREEN waiting for '$text': $screen", e)
+        }
+    }
+
+    private fun texts(n: androidx.compose.ui.semantics.SemanticsNode): List<String> =
+        listOfNotNull(n.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.Text)?.joinToString { it.text }) +
+            n.children.flatMap { texts(it) }
 
     private fun shot(name: String) {
         compose.waitForIdle()
@@ -50,7 +63,7 @@ class StoreScreenshots {
         assumeTrue(Build.VERSION.SDK_INT == 35)
         val ctx = InstrumentationRegistry.getInstrumentation().targetContext
         File(ctx.filesDir, "contour_state.json").writeText(
-            """{"motionLighting":false,"onboarded":true,"defaultProfileId":"preset.vshape","favorites":["preset.vshape","preset.late_night"]}"""
+            """{"motionLighting":false,"onboarded":true,"defaultProfileId":"preset.vshape","favorites":["preset.vshape","preset.late_night"],"lastSeenVersion":2000000000}"""
         )
         ActivityScenario.launch(MainActivity::class.java).use {
             waitForText("Hold to compare")
