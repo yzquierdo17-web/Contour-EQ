@@ -477,6 +477,15 @@ class Repository private constructor(context: Context) {
     }
     fun updateStatus(f: (EngineStatus) -> EngineStatus) = _status.update(f)
 
+    /** Undo for delete: puts the profile back, with the devices it was assigned to. */
+    fun restoreProfile(p: EqProfile, devices: Set<String>) = _state.update { s ->
+        s.copy(
+            profiles = s.profiles.filterNot { it.id == p.id } + p,
+            deletedProfiles = s.deletedProfiles - p.id,
+            deviceProfiles = s.deviceProfiles + devices.associateWith { p.id },
+        )
+    }
+
     /** What phone-to-phone sync sends: profiles and the things that go with them. */
     fun syncPayload(): String = json.encodeToString(AppState.serializer(), _state.value.let { s ->
         AppState(

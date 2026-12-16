@@ -77,6 +77,8 @@ fun MusicScreen(repo: Repository, state: AppState) {
     var query by rememberSaveable { mutableStateOf("") }
     var open by remember { mutableStateOf<Group?>(null) }
     var full by remember { mutableStateOf(false) }
+    val wantFull by MusicUi.openFull.collectAsStateWithLifecycle()
+    LaunchedEffect(wantFull) { if (wantFull) { full = true; MusicUi.openFull.value = false } }
     var addTo by remember { mutableStateOf<Song?>(null) }
     var newPlaylist by remember { mutableStateOf(false) }
 
@@ -156,11 +158,12 @@ fun MusicScreen(repo: Repository, state: AppState) {
     addTo?.let { song ->
         AddToPlaylistDialog(state.playlists, onPick = { pl ->
             repo.setLook { st -> st.copy(playlists = st.playlists.map { if (it.id == pl.id && song.id !in it.songs) it.copy(songs = it.songs + song.id) else it }) }
+            Toaster.showRaw("${tr("Added to")} ${pl.name}")
             addTo = null
         }, onNew = { addTo = null; newPlaylist = true }, onDismiss = { addTo = null })
     }
     if (newPlaylist) NameDialog("New playlist", "") { name ->
-        if (!name.isNullOrBlank()) repo.setLook { st -> st.copy(playlists = st.playlists + Playlist(UUID.randomUUID().toString(), name.trim())) }
+        if (!name.isNullOrBlank()) { repo.setLook { st -> st.copy(playlists = st.playlists + Playlist(UUID.randomUUID().toString(), name.trim())) }; Toaster.show("Playlist created") }
         newPlaylist = false
     }
 }
@@ -215,10 +218,12 @@ private fun SongMenu(s: Song, playlistId: String?, player: Player?, onAddToPlayl
             DropdownMenuItem(text = { Text("Play next") }, onClick = {
                 open = false
                 player?.let { p -> if (p.mediaItemCount == 0) { p.setMediaItem(PlayerHub.songItem(s)); p.prepare() } else p.addMediaItem(p.currentMediaItemIndex + 1, PlayerHub.songItem(s)) }
+                Toaster.show("Plays next")
             })
             DropdownMenuItem(text = { Text("Add to queue") }, onClick = {
                 open = false
                 player?.let { p -> p.addMediaItem(PlayerHub.songItem(s)); if (p.mediaItemCount == 1) p.prepare() }
+                Toaster.show("Added to queue")
             })
             DropdownMenuItem(text = { Text("Add to playlist…") }, onClick = { open = false; onAddToPlaylist() })
             if (playlistId != null) DropdownMenuItem(text = { Text("Remove from playlist") }, onClick = { open = false; onRemove(playlistId) })

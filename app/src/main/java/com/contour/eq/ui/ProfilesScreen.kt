@@ -234,9 +234,14 @@ fun ProfilesScreen(repo: Repository, state: AppState, active: EqProfile, device:
                 onUse = { repo.assignDevice(device.key, p.id) },
                 onFavorite = { repo.setLook { s -> s.copy(favorites = if (p.id in s.favorites) s.favorites - p.id else s.favorites + p.id) } },
                 onFolder = { foldering = p },
-                onDuplicate = { repo.duplicate(p.id) },
+                onDuplicate = { repo.duplicate(p.id); Toaster.show("Copy added") },
                 onRename = { renaming = p },
-                onDelete = { repo.delete(p.id) },
+                onDelete = {
+                    val removed = p
+                    val assignedTo = state.deviceProfiles.filterValues { it == p.id }.keys
+                    repo.delete(p.id)
+                    Toaster.withUndo("${tr("Deleted")} ${removed.name}") { repo.restoreProfile(removed, assignedTo) }
+                },
                 onShareLink = { sharing = p },
                 onShare = { exporting = p },
             )

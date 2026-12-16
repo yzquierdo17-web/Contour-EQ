@@ -51,6 +51,16 @@ object I18n {
     fun map(code: String): Map<String, String> = MAPS[code] ?: emptyMap()
 
     val ES_MAP: Map<String, String> = mapOf(
+        "Sound" to "Sonido",
+        "Automation" to "Automático",
+        "App" to "App",
+        "Added to" to "Añadida a",
+        "Plays next" to "Suena a continuación",
+        "Added to queue" to "Añadida a la cola",
+        "Playlist created" to "Lista creada",
+        "Saved" to "Guardado",
+        "Deleted" to "Eliminado",
+        "Copy added" to "Copia añadida",
         "See and control what's playing in Spotify, YouTube Music and other apps." to "Mira y controla lo que suena en Spotify, YouTube Music y otras apps.",
         "Sound:" to "Sonido:",
         "Own sound for" to "Sonido propio para",

@@ -253,8 +253,19 @@ fun MainScreen(repo: Repository, sharedLink: String? = null, onLinkHandled: () -
     val profiles = repo.allProfiles(state)
 
     Box(Modifier.fillMaxSize().background(PageBrush)) {
+    val snackbar = remember { SnackbarHostState() }
+    LaunchedEffect(Unit) {
+        Toaster.messages.collect { m ->
+            snackbar.currentSnackbarData?.dismiss()
+            launch {
+                val r = snackbar.showSnackbar(m.text, actionLabel = m.action, duration = if (m.action != null) SnackbarDuration.Long else SnackbarDuration.Short)
+                if (r == SnackbarResult.ActionPerformed) m.onAction?.invoke()
+            }
+        }
+    }
     Scaffold(
         containerColor = Color.Transparent,
+        snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             Row(
                 Modifier.fillMaxWidth().statusBarsPadding().padding(start = 20.dp, end = 16.dp, top = 10.dp, bottom = 6.dp),
@@ -280,7 +291,10 @@ fun MainScreen(repo: Repository, sharedLink: String? = null, onLinkHandled: () -
             }
         },
         bottomBar = {
-            DepthNavBar(tabs.map { it.label to it.icon }, tab) { tab = it }
+            Column {
+                GlobalMiniPlayer(visible = tab != MainActivity.TAB_MUSIC) { tab = MainActivity.TAB_MUSIC; MusicUi.openFull.value = true }
+                DepthNavBar(tabs.map { it.label to it.icon }, tab) { tab = it }
+            }
         },
     ) { pad ->
         AnimatedContent(

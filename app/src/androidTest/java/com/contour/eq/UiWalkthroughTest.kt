@@ -129,17 +129,22 @@ class UiWalkthroughTest {
 
             // --- Effects ---
             tapTag("open effects", "nav_Effects")
-            waitForText("Pro engine")
-            waitForText("Install Shizuku") // emulator has no Shizuku: setup checklist shows
-            tap("start sleep timer", "15 min")
-            tap("cancel sleep timer", "Cancel")
+            waitForText("Gain")
             tap("open hearing test", "Start test")
             waitForText("Put on the headphones you want to tune and find a quiet room.")
             tap("close hearing test", "Cancel")
+            tapTag("pro section", "fx_Pro")
+            waitForText("Pro engine")
+            waitForText("Install Shizuku") // emulator has no Shizuku: setup checklist shows
             tap("add dynamic band", "+ De-ess")
             see("dynamic band added", "Band 1 · 7 kHz")
             see("convolution card", "Load WAV")
+            tapTag("automation section", "fx_Automation")
+            tap("start sleep timer", "15 min")
+            tap("cancel sleep timer", "Cancel")
             see("smart switching", "Add time rule")
+            tapTag("app section", "fx_App")
+            see("appearance", "Language")
 
             // --- Devices ---
             tapTag("open devices", "nav_Devices")

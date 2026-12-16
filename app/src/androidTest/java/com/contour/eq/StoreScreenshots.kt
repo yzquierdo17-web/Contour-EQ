@@ -82,21 +82,22 @@ class StoreScreenshots {
         compose.onNodeWithTag("nav_Music").performClick()
         maybe("$t-04-music") { waitForText("Contour Player") }
         compose.onNodeWithTag("nav_Effects").performClick()
-        waitForText("Pro engine")
-        shot("$t-05-effects")
-        maybe("$t-06-effects-dynamic") { scrollTo("Dynamic EQ") }
-        maybe("$t-07-effects-smart") { scrollTo("Smart switching") }
-        maybe("$t-08-effects-appearance") { scrollTo("Language") }
+        waitForText("Gain")
+        shot("$t-05-effects-sound")
+        maybe("$t-06-effects-pro") { compose.onNodeWithTag("fx_Pro").performClick(); waitForText("Pro engine") }
+        maybe("$t-07-effects-dynamic") { scrollTo("Dynamic EQ") }
+        maybe("$t-08-effects-automation") { compose.onNodeWithTag("fx_Automation").performClick(); waitForText("Smart switching") }
+        maybe("$t-09-effects-app") { compose.onNodeWithTag("fx_App").performClick(); waitForText("Appearance") }
         compose.onNodeWithTag("nav_Devices").performClick()
         waitForText("Playing through")
-        shot("$t-09-devices")
-        maybe("$t-10-devices-apps") { scrollTo("Music apps") }
+        shot("$t-10-devices")
+        maybe("$t-11-devices-apps") { scrollTo("Music apps") }
         compose.onNodeWithTag("nav_Profiles").performClick()
         waitForText("AutoEQ")
-        shot("$t-11-profiles")
-        maybe("$t-12-profiles-library") { scrollTo("Your sounds") }
+        shot("$t-12-profiles")
+        maybe("$t-13-profiles-library") { scrollTo("Your sounds") }
         compose.onNodeWithTag("nav_EQ").performClick()
-        maybe("$t-13-band-finder") { scrollTo("Find"); compose.onNodeWithText("Find").performClick(); waitForText("Band finder") }
+        maybe("$t-14-band-finder") { scrollTo("Find"); compose.onNodeWithText("Find").performClick(); waitForText("Band finder") }
         runCatching { compose.onNodeWithText("Close").performClick() }
     }
 

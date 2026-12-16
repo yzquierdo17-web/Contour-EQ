@@ -205,7 +205,7 @@ fun NowPlayingCard(repo: Repository, state: AppState, profileName: String) {
     if (picking) {
         ProfilePickerDialog(
             "${tr("Sound for")} ${n.appLabel}", repo.allProfiles(state), state.appProfiles[n.pkg], allowNone = tr("Same as the device"),
-            onPick = { id -> repo.assignApp(n.pkg, id); if (id != null) repo.setLook { it.copy(perAppEnabled = true) }; picking = false },
+            onPick = { id -> repo.assignApp(n.pkg, id); if (id != null) repo.setLook { it.copy(perAppEnabled = true) }; Toaster.show("Saved"); picking = false },
             onDismiss = { picking = false },
         )
     }
@@ -282,7 +282,7 @@ fun MusicAppsCard(repo: Repository, state: AppState) {
     picking?.let { app ->
         ProfilePickerDialog(
             "${tr("Sound for")} ${app.name}", repo.allProfiles(state), state.appProfiles[app.pkg], allowNone = tr("Same as the device"),
-            onPick = { id -> repo.assignApp(app.pkg, id); if (id != null) repo.setLook { it.copy(perAppEnabled = true) }; picking = null },
+            onPick = { id -> repo.assignApp(app.pkg, id); if (id != null) repo.setLook { it.copy(perAppEnabled = true) }; Toaster.show("Saved"); picking = null },
             onDismiss = { picking = null },
         )
     }

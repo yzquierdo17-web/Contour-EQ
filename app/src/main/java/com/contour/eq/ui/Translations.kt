@@ -3,6 +3,16 @@ package com.contour.eq.ui
 /** Portuguese (Brazil) and French for the app's fixed text. Keys are the English originals. */
 object Translations {
     val PT: Map<String, String> = mapOf(
+        "Sound" to "Som",
+        "Automation" to "Automação",
+        "App" to "App",
+        "Added to" to "Adicionada a",
+        "Plays next" to "Toca em seguida",
+        "Added to queue" to "Adicionada à fila",
+        "Playlist created" to "Playlist criada",
+        "Saved" to "Salvo",
+        "Deleted" to "Excluído",
+        "Copy added" to "Cópia adicionada",
         "See and control what's playing in Spotify, YouTube Music and other apps." to "Veja e controle o que toca no Spotify, YouTube Music e outros apps.",
         "Sound:" to "Som:",
         "Own sound for" to "Som próprio para",
@@ -517,6 +527,16 @@ object Translations {
     )
 
     val FR: Map<String, String> = mapOf(
+        "Sound" to "Son",
+        "Automation" to "Automatisation",
+        "App" to "Appli",
+        "Added to" to "Ajouté à",
+        "Plays next" to "Lecture ensuite",
+        "Added to queue" to "Ajouté à la file",
+        "Playlist created" to "Playlist créée",
+        "Saved" to "Enregistré",
+        "Deleted" to "Supprimé",
+        "Copy added" to "Copie ajoutée",
         "See and control what's playing in Spotify, YouTube Music and other apps." to "Voyez et contrôlez ce qui joue dans Spotify, YouTube Music et d'autres applis.",
         "Sound:" to "Son :",
         "Own sound for" to "Son dédié pour",
