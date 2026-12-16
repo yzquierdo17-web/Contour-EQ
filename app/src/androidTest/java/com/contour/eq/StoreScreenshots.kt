@@ -88,7 +88,7 @@ class StoreScreenshots {
             waitForText("Playing through")
             shot("4-devices")
             compose.onNodeWithTag("nav_Profiles").performClick()
-            waitForText("Your sounds")
+            waitForText("AutoEQ")
             shot("5-profiles")
         }
     }
