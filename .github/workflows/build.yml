@@ -114,6 +114,11 @@ jobs:
         with:
           name: ContourEQ-apk
           path: out
+      - uses: actions/download-artifact@v5
+        continue-on-error: true
+        with:
+          name: store-screenshots
+          path: shots
       - name: Publish release
         shell: bash
         env:
@@ -132,5 +137,6 @@ jobs:
           FILES="ContourEQ-$V.apk"
           if [ -n "$WEAR" ]; then cp "$WEAR" "ContourEQ-Wear-$V.apk"; FILES="$FILES ContourEQ-Wear-$V.apk"; fi
           if [ -n "$AAB" ]; then cp "$AAB" "ContourEQ-Play-$V.aab"; FILES="$FILES ContourEQ-Play-$V.aab"; fi
+          if ls shots/*.png >/dev/null 2>&1; then (cd shots && zip -q -j ../ContourEQ-Screenshots-$V.zip *.png); FILES="$FILES ContourEQ-Screenshots-$V.zip"; fi
           printf "%s\n" "$NOTES" > notes.md
           gh release create "v$V" $FILES --title "Contour EQ $V" --notes-file notes.md --target "$GITHUB_SHA"
