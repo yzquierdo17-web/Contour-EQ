@@ -169,37 +169,41 @@ fun NowPlayingCard(repo: Repository, state: AppState, profileName: String) {
         }
         return
     }
+    // Contour Player has its own mini player under the tabs; this card is for other apps.
+    if (n.isContour) return
     var tick by remember { mutableLongStateOf(0L) }
     LaunchedEffect(n.playing) { while (n.playing) { delay(500); tick++ } }
     SectionCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            if (n.isContour) ItemArt(com.contour.eq.player.PlayerHub.player?.currentMediaItem, 56.dp)
-            else AlbumArt(null, null, -1, 56.dp, fallback = n.art)
+            AlbumArt(null, null, -1, 56.dp, fallback = n.art)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(n.title.ifBlank { n.appLabel }, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(listOfNotNull(n.artist, n.appLabel).joinToString(" · "), color = TextDim, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            IconButton(onClick = { MediaControl.previous(context) }) { Icon(Icons.Filled.SkipPrevious, "Previous") }
-            IconButton(onClick = { MediaControl.playPause(context) }) {
-                Icon(if (n.playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, if (n.playing) "Pause" else "Play", tint = Accent)
-            }
-            IconButton(onClick = { MediaControl.next(context) }) { Icon(Icons.Filled.SkipNext, "Next") }
         }
         if (n.durationMs > 0) {
             val pos = remember(tick, n) { n.positionNow() }
             LinearProgressIndicator(
                 progress = { (pos.toFloat() / n.durationMs).coerceIn(0f, 1f) },
-                modifier = Modifier.fillMaxWidth().padding(top = 8.dp).height(3.dp).clip(RoundedCornerShape(2.dp)),
+                modifier = Modifier.fillMaxWidth().padding(top = 10.dp).height(3.dp).clip(RoundedCornerShape(2.dp)),
                 color = Accent, trackColor = Accent.copy(alpha = 0.15f),
             )
         }
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
-            Text("${tr("Sound:")} $profileName", color = TextDim, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
-            if (!n.isContour) {
-                val own = state.appProfiles[n.pkg]
-                TextButton(onClick = { picking = true }) { Text(if (own != null) tr("Change") else "${tr("Own sound for")} ${n.appLabel}", maxLines = 1) }
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
+            Column(Modifier.weight(1f)) {
+                Text("${tr("Sound:")} $profileName", color = TextDim, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    if (state.appProfiles[n.pkg] != null) tr("Change") else "${tr("Own sound for")} ${n.appLabel}",
+                    color = Accent, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.clickable { picking = true }.padding(vertical = 4.dp),
+                )
             }
+            IconButton(onClick = { MediaControl.previous(context) }) { Icon(Icons.Filled.SkipPrevious, "Previous") }
+            FilledIconButton(onClick = { MediaControl.playPause(context) }) {
+                Icon(if (n.playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, if (n.playing) "Pause" else "Play")
+            }
+            IconButton(onClick = { MediaControl.next(context) }) { Icon(Icons.Filled.SkipNext, "Next") }
         }
     }
     if (picking) {
