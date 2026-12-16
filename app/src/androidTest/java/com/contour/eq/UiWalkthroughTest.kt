@@ -158,7 +158,10 @@ class UiWalkthroughTest {
             tapTag("open profiles", "nav_Profiles")
             waitForText("AutoEQ")
             tapTag("music tab", "nav_Music")
-            waitForText("Allow access to your music")
+            // the screenshot test may already have granted music access on this emulator
+            compose.waitUntil(15_000) {
+                listOf("Allow access to your music", "Search your music").any { compose.onAllNodesWithText(it).fetchSemanticsNodes().isNotEmpty() }
+            }
             tapTag("back to profiles", "nav_Profiles")
             waitForText("AutoEQ")
             tap("open sync", "Show my code")

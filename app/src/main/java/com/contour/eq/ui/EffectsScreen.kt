@@ -58,6 +58,8 @@ fun EffectsScreen(repo: Repository, profile: EqProfile, state: AppState, status:
 
     Column(Modifier.fillMaxSize()) {
     FxSectionBar(section) { section = it }
+    // each section starts at its top
+    key(section) {
     LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (section == 0) {
             item {
@@ -354,6 +356,7 @@ fun EffectsScreen(repo: Repository, profile: EqProfile, state: AppState, status:
                 }
             }
         }
+    }
     }
     }
 }

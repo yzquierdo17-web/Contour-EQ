@@ -13,6 +13,7 @@ import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
@@ -73,6 +74,54 @@ class StoreScreenshots {
         runCatching { block(); shot(name) }
     }
 
+    /** A few 25-second test tones in Music/, so the player has something to show. */
+    private fun addTestSongs() {
+        val ctx = InstrumentationRegistry.getInstrumentation().targetContext
+        InstrumentationRegistry.getInstrumentation().uiAutomation.grantRuntimePermission(
+            ctx.packageName, if (Build.VERSION.SDK_INT >= 33) "android.permission.READ_MEDIA_AUDIO" else "android.permission.READ_EXTERNAL_STORAGE",
+        )
+        val songs = listOf(
+            Triple("Midnight Drive", "Neon Coast", 220.0), Triple("Golden Hour", "Neon Coast", 330.0),
+            Triple("Low Tide", "Harbor Lights", 440.0),
+        )
+        songs.forEach { (title, artist, hz) ->
+            val rate = 22050; val secs = 25; val n = rate * secs
+            val data = java.io.ByteArrayOutputStream()
+            val hdr = java.nio.ByteBuffer.allocate(44).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+            hdr.put("RIFF".toByteArray()).putInt(36 + n * 2).put("WAVE".toByteArray()).put("fmt ".toByteArray()).putInt(16)
+                .putShort(1).putShort(1).putInt(rate).putInt(rate * 2).putShort(2).putShort(16).put("data".toByteArray()).putInt(n * 2)
+            data.write(hdr.array())
+            val pcm = java.nio.ByteBuffer.allocate(n * 2).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+            for (i in 0 until n) pcm.putShort((Math.sin(2 * Math.PI * hz * i / rate) * 3000).toInt().toShort())
+            data.write(pcm.array())
+            val values = ContentValues().apply {
+                put(MediaStore.Audio.Media.DISPLAY_NAME, "$title.wav")
+                put(MediaStore.Audio.Media.MIME_TYPE, "audio/x-wav")
+                put(MediaStore.Audio.Media.RELATIVE_PATH, "Music/Contour test")
+                put(MediaStore.Audio.Media.TITLE, title)
+                put(MediaStore.Audio.Media.ARTIST, artist)
+                put(MediaStore.Audio.Media.ALBUM, "Test Tones")
+                put(MediaStore.Audio.Media.IS_MUSIC, 1)
+            }
+            val uri = ctx.contentResolver.insert(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, values) ?: return@forEach
+            ctx.contentResolver.openOutputStream(uri)?.use { it.write(data.toByteArray()) }
+        }
+        Thread.sleep(1500)
+    }
+
+    private fun playerTour(t: String) {
+        compose.onNodeWithTag("nav_Music").performClick()
+        maybe("$t-20-music-library") { waitForText("Midnight Drive") }
+        maybe("$t-21-music-playing") { compose.onNodeWithText("Midnight Drive").performClick(); Thread.sleep(2500) }
+        maybe("$t-22-full-player") {
+            compose.onAllNodes(hasText("Midnight Drive"))[1].performClick(); waitForText("Volume match")
+        }
+        runCatching { compose.onNodeWithContentDescription("Close").performClick() }
+        compose.onNodeWithTag("nav_EQ").performClick()
+        maybe("$t-23-eq-now-playing") { waitForText("Contour Player") }
+        runCatching { com.contour.eq.player.PlayerHub.player?.let { p -> InstrumentationRegistry.getInstrumentation().runOnMainSync { p.pause() } } }
+    }
+
     private fun tour(theme: String) {
         val t = theme
         waitForText("Hold to compare")
@@ -80,7 +129,7 @@ class StoreScreenshots {
         maybe("$t-02-eq-parametric") { scrollTo("Parametric"); compose.onNodeWithText("Parametric").performClick() }
         maybe("$t-03-eq-bottom") { scrollTo("Add band") }
         compose.onNodeWithTag("nav_Music").performClick()
-        maybe("$t-04-music") { waitForText("Contour Player") }
+        maybe("$t-04-music") { waitForText("Search your music") }
         compose.onNodeWithTag("nav_Effects").performClick()
         waitForText("Gain")
         shot("$t-05-effects-sound")
@@ -110,9 +159,10 @@ class StoreScreenshots {
         repo.importJson(
             """{"motionLighting":false,"onboarded":true,"defaultProfileId":"preset.vshape","favorites":["preset.vshape","preset.late_night"],"lastSeenVersion":2000000000,"hideNowPlayingHint":true}"""
         )
-        ActivityScenario.launch(MainActivity::class.java).use { tour("dark") }
+        addTestSongs()
+        ActivityScenario.launch(MainActivity::class.java).use { tour("dark"); playerTour("dark") }
         repo.setLook { it.copy(themeMode = "light") }
-        ActivityScenario.launch(MainActivity::class.java).use { tour("light") }
+        ActivityScenario.launch(MainActivity::class.java).use { tour("light"); playerTour("light") }
         repo.setLook { it.copy(themeMode = "dark") }
     }
 }
