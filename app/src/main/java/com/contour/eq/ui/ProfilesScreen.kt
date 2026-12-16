@@ -35,6 +35,7 @@ import com.journeyapps.barcodescanner.ScanOptions
 import androidx.compose.material.icons.filled.FileOpen
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -246,7 +247,7 @@ fun ProfilesScreen(repo: Repository, state: AppState, active: EqProfile, device:
                 onShare = { exporting = p },
             )
         }
-        item(key = "sync") { SyncCard(repo) }
+        item(key = "sync") { ProGate("Sync with another phone", Icons.Filled.Sync, "Keep profiles the same on two phones over Wi-Fi.") { SyncCard(repo) } }
         item(key = "about") { AboutCard() }
         item(key = "help") {
             SectionCard {

@@ -322,11 +322,17 @@ private fun FullPlayer(repo: Repository, state: AppState, player: Player, ps: PS
                 }
                 val profile = repo.activeProfile(state, device).name
                 Text(
-                    if (state.player.effects && state.enabled) "${tr("Sound:")} $profile · ${tr("effects run inside the player")}" else tr("Effects off in the player"),
+                    if (state.player.effects && state.enabled && com.contour.eq.billing.Pro.active) "${tr("Sound:")} $profile · ${tr("effects run inside the player")}"
+                    else if (!com.contour.eq.billing.Pro.active) "${tr("Sound:")} $profile · ${tr("system EQ")}" else tr("Effects off in the player"),
                     color = TextDim, style = MaterialTheme.typography.bodySmall,
                 )
                 Row(Modifier.chipScroll().padding(top = 4.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    DepthChip("Effects", state.player.effects, onClick = { repo.setLook { it.copy(player = it.player.copy(effects = !it.player.effects)) } })
+                    val proOn by com.contour.eq.billing.Pro.unlocked.collectAsStateWithLifecycle()
+                    var proSheet by remember { mutableStateOf(false) }
+                    DepthChip(if (proOn) "Effects" else "Effects · Pro", state.player.effects && proOn, onClick = {
+                        if (!proOn) proSheet = true else repo.setLook { it.copy(player = it.player.copy(effects = !it.player.effects)) }
+                    })
+                    if (proSheet) ProSheet { proSheet = false }
                     DepthChip("Volume match", state.player.replayGain, onClick = { repo.setLook { it.copy(player = it.player.copy(replayGain = !it.player.replayGain)) } })
                     listOf(0, 3, 6, 10).forEach { f ->
                         DepthChip(if (f == 0) "No fade" else "Fade ${f}s", state.player.fadeSeconds == f, onClick = { repo.setLook { it.copy(player = it.player.copy(fadeSeconds = f)) } })

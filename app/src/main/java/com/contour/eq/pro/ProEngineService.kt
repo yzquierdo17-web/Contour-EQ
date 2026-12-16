@@ -202,6 +202,7 @@ class ProEngineService : Service() {
 
         /** Call with the result of the system capture prompt. */
         fun start(context: Context, resultCode: Int, data: Intent) {
+            if (!com.contour.eq.billing.Pro.active) return
             val i = Intent(context, ProEngineService::class.java).putExtra(EXTRA_CODE, resultCode).putExtra(EXTRA_DATA, data)
             ContextCompat.startForegroundService(context, i)
         }

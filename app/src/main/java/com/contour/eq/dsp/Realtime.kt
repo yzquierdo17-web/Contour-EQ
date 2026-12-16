@@ -100,8 +100,8 @@ class ProPlan(
                 gl, gr, settings,
                 if (profile.leveler) profile.levelerStrength else 0.0,
                 profile.limiterEnabled, dbToLin(profile.limiterThresholdDb), bypass = false,
-                dynamic = profile.dynamicBands.filter { it.enabled && it.maxCutDb > 0 }.take(MAX_DYNAMIC).map { DynPlan.of(it, sampleRate) },
-                ir = if (settings.irEnabled && settings.irName != null) ir else null,
+                dynamic = if (!com.contour.eq.billing.Pro.active) emptyList() else profile.dynamicBands.filter { it.enabled && it.maxCutDb > 0 }.take(MAX_DYNAMIC).map { DynPlan.of(it, sampleRate) },
+                ir = if (settings.irEnabled && settings.irName != null && com.contour.eq.billing.Pro.active) ir else null,
                 irMix = settings.irMix.coerceIn(0.0, 1.0),
             )
         }

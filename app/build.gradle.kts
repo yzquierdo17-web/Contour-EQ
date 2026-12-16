@@ -20,6 +20,8 @@ android {
         versionName = "1.3." + (System.getenv("GITHUB_RUN_NUMBER") ?: "0")
         // Sideloaded builds update themselves from GitHub Releases; the Play build must not.
         buildConfigField("boolean", "SELF_UPDATE", "true")
+        // GitHub builds are the developer/tester channel: everything unlocked. Play builds sell Pro.
+        buildConfigField("boolean", "PRO_FREE", "true")
     }
 
     // One permanent key (committed on purpose: personal sideloaded app) so every new
@@ -64,6 +66,7 @@ android {
             initWith(getByName("release"))
             matchingFallbacks += listOf("release")
             buildConfigField("boolean", "SELF_UPDATE", "false")
+            buildConfigField("boolean", "PRO_FREE", "false")
             signingConfig = signingConfigs.getByName("upload")
         }
         // Release, shrunk and optimised the same way, plus keeps for the test framework.
@@ -118,6 +121,8 @@ dependencies {
     implementation("androidx.media3:media3-exoplayer:1.5.1")
     implementation("androidx.media3:media3-session:1.5.1")
     implementation("androidx.media3:media3-common:1.5.1")
+    // Contour Pro: one-time purchase on Google Play
+    implementation("com.android.billingclient:billing:8.3.0")
     implementation("androidx.media3:media3-extractor:1.5.1")
     // Pro engine setup without root
     implementation("dev.rikka.shizuku:api:13.1.5")

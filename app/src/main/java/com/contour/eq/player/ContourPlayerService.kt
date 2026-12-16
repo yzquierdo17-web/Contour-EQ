@@ -105,7 +105,7 @@ class ContourPlayerService : MediaLibraryService() {
         // Effects plan follows the same profile, AutoEQ and settings as the rest of Contour.
         scope.launch {
             combine(repo.state, repo.currentDevice, repo.volume, repo.liveInputs, effects.rate) { s, device, vol, _, rate ->
-                if (rate == 0 || !s.enabled || !s.player.effects) ProPlan.PASS
+                if (rate == 0 || !s.enabled || !s.player.effects || !com.contour.eq.billing.Pro.active) ProPlan.PASS
                 else {
                     val profile = repo.withFinder(repo.activeProfile(s, device))
                     ProPlan.build(profile, repo.correctionFor(device, s), vol, s.pro, rate.toDouble(), irKernel(s.pro, rate))
@@ -157,7 +157,8 @@ class ContourPlayerService : MediaLibraryService() {
     private fun publish() {
         val repo = Repository.get(this)
         val item = player.currentMediaItem
-        repo.setPlayerActive(player.isPlaying)
+        // Only step the system EQ aside when the player is applying the effects itself (Pro).
+        repo.setPlayerActive(player.isPlaying && repo.state.value.player.effects && com.contour.eq.billing.Pro.active)
         if (item == null) { repo.onContourPlaying(null); return }
         val md = item.mediaMetadata
         repo.onContourPlaying(

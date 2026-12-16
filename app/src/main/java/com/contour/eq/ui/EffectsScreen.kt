@@ -192,15 +192,15 @@ fun EffectsScreen(repo: Repository, profile: EqProfile, state: AppState, status:
             }
         }
         if (section == 1) {
-            item { ProEngineCard(repo, state) }
+            item { ProGate("Pro engine", Icons.Filled.AutoAwesome, "Crossfeed, harmonic bass, stereo width and separate game sound, on every app.") { ProEngineCard(repo, state) } }
             item {
                 val pro by repo.proStatus.collectAsStateWithLifecycle()
-                DynamicEqCard(repo, profile, pro.running)
+                ProGate("Dynamic EQ", Icons.Filled.GraphicEq, "Bands that turn down only when harsh sounds, sibilance or boom get too loud.") { DynamicEqCard(repo, profile, pro.running) }
             }
-            item { ConvolutionCard(repo, state) }
+            item { ProGate("Convolution", Icons.Filled.AutoAwesome, "Load impulse responses (WAV) for rooms, speakers or exact headphone correction.") { ConvolutionCard(repo, state) } }
         }
         if (section == 2) {
-            item { SmartSwitchingCard(repo, state) }
+            item { ProGate("Smart switching", Icons.Filled.AutoMode, "Switch profiles automatically by time of day and by music genre.") { SmartSwitchingCard(repo, state) } }
             item {
                 SectionCard {
                     IconTitle(Icons.Filled.Bedtime, "Sleep timer")

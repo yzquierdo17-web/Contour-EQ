@@ -7,6 +7,15 @@ Every green build attaches **ContourEQ-Play-<version>.aab** to the GitHub releas
 
 **Upload key.** Your private upload key is kept outside the repo (never commit it). Add it as one GitHub secret named `PLAY_UPLOAD_KEY` (value: `<password>:<base64 of upload.jks>`). After that, every build signs the Play bundle with it. Keep a backup of the key file. If it's ever lost, Google can reset it (Play Console → App integrity).
 
+## 1b. Contour Pro (the paid unlock)
+The Play build sells a one-time unlock with product ID **`contour_pro`**. Free: EQ, AutoEQ, per-device sound, music player. Pro: Pro engine, dynamic EQ, convolution, effects inside the player, smart switching, Wi-Fi sync. GitHub builds are always fully unlocked (developer/tester channel).
+
+1. Play Console → **Setup → Payments profile**: create a merchant account (needed to get paid).
+2. Upload `ContourEQ-Play-<version>.aab` to **Testing → Internal testing** (Play only lets you create products after a build with billing is uploaded).
+3. **Monetize → Products → One-time products → Create**: Product ID `contour_pro` (exactly), name "Contour Pro", price (suggested $4.99), then **Activate**.
+4. **Setup → License testing**: add your Gmail, so you can test buying without being charged.
+5. Install from your internal testing link, open Effects → Pro → Unlock, and buy with the test card.
+
 ## 2. Store listing
 - Text: `fastlane/metadata/android/<language>/` (title, short and full description) for English, Spanish, Portuguese (Brazil) and French
 - App icon (512×512) and feature graphic (1024×500): `fastlane/metadata/android/en-US/images/`

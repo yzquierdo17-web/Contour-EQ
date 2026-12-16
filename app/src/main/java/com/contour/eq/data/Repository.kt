@@ -154,7 +154,10 @@ class Repository private constructor(context: Context) {
     private val playingPkg = MutableStateFlow<String?>(null)
 
     /** Everything besides [state] that can change what plays; engines watch this. */
-    val liveInputs: Flow<Any?> = combine(_preview, _finder, _genre, _clock, playingPkg) { a, b, c, d, e -> listOf(a, b, c, d, e) }
+    val liveInputs: Flow<Any?> = combine(
+        combine(_preview, _finder, _genre, _clock, playingPkg) { a, b, c, d, e -> listOf(a, b, c, d, e) },
+        com.contour.eq.billing.Pro.unlocked,
+    ) { a, pro -> a to pro }
 
     /** A per-app profile for the app playing music, even when it's in the background. */
     fun playingAppProfile(s: AppState = _state.value): String? {
@@ -164,13 +167,13 @@ class Repository private constructor(context: Context) {
     }
 
     fun genreProfile(s: AppState = _state.value, g: String? = _genre.value): String? {
-        if (!s.genreEnabled || g == null) return null
+        if (!s.genreEnabled || g == null || !com.contour.eq.billing.Pro.active) return null
         val lower = g.lowercase()
         return s.genreRules.firstOrNull { it.keyword.isNotBlank() && lower.contains(it.keyword.lowercase().trim()) }?.profileId
     }
 
     fun timeProfile(s: AppState = _state.value, c: Pair<Int, Int> = _clock.value): String? =
-        s.timeRules.firstOrNull { it.matches(c.first, c.second) }?.profileId
+        if (!com.contour.eq.billing.Pro.active) null else s.timeRules.firstOrNull { it.matches(c.first, c.second) }?.profileId
 
     /** True while a phone call or voice chat has the audio system in communication mode. */
     private val _inChat = MutableStateFlow(false)

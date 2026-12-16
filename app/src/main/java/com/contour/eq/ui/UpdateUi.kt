@@ -75,6 +75,15 @@ fun AboutCard() {
     SectionCard {
         IconTitle(Icons.Filled.NewReleases, "About")
         Text("Contour EQ ${BuildConfig.VERSION_NAME}", fontWeight = FontWeight.SemiBold)
+        val proOn by com.contour.eq.billing.Pro.unlocked.collectAsStateWithLifecycle()
+        var proSheet by remember { mutableStateOf(false) }
+        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, modifier = Modifier.padding(vertical = 4.dp)) {
+            ProBadge()
+            Spacer(Modifier.width(8.dp))
+            Text(if (proOn) tr("Contour Pro is unlocked") else tr("Free version"), style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+            if (!proOn) TextButton(onClick = { proSheet = true }) { Text("Unlock Pro") }
+        }
+        if (proSheet) ProSheet { proSheet = false }
         Text(
             when (val s = st) {
                 Updates.State.Checking -> "Checking for updates…"
