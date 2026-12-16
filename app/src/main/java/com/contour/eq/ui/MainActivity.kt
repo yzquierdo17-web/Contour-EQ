@@ -253,6 +253,8 @@ fun MainScreen(repo: Repository, sharedLink: String? = null, onLinkHandled: () -
     val profiles = repo.allProfiles(state)
 
     Box(Modifier.fillMaxSize().background(PageBrush)) {
+    val fullPlayer by MusicUi.openFull.collectAsStateWithLifecycle()
+    Box(Modifier.fillMaxSize()) {
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(Unit) {
         Toaster.messages.collect { m ->
@@ -321,6 +323,14 @@ fun MainScreen(repo: Repository, sharedLink: String? = null, onLinkHandled: () -
             }
             }
         }
+    }
+    androidx.compose.animation.AnimatedVisibility(
+        fullPlayer,
+        enter = androidx.compose.animation.slideInVertically { it } + androidx.compose.animation.fadeIn(),
+        exit = androidx.compose.animation.slideOutVertically { it } + androidx.compose.animation.fadeOut(),
+    ) {
+        FullPlayerOverlay(repo, state) { MusicUi.openFull.value = false }
+    }
     }
 }
 }

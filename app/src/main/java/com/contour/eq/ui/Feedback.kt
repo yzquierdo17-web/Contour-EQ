@@ -42,7 +42,7 @@ object MusicUi {
 
 /** The player's state read straight from the running service, for the mini player on other tabs. */
 @Composable
-fun rememberHubState(): PState {
+fun rememberHubState(fast: Boolean = false): PState {
     val st by produceState(PState()) {
         while (true) {
             val p = PlayerHub.player
@@ -50,7 +50,7 @@ fun rememberHubState(): PState {
                 p.currentMediaItem, p.isPlaying, p.currentPosition,
                 p.duration.takeIf { it > 0 } ?: 0L, p.shuffleModeEnabled, p.repeatMode, p.currentMediaItemIndex, p.mediaItemCount,
             )
-            delay(if (p?.isPlaying == true) 500 else 1500)
+            delay(if (p?.isPlaying == true) (if (fast) 200 else 500) else if (fast) 400 else 1500)
         }
     }
     return st

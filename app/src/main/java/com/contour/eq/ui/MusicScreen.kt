@@ -24,8 +24,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.Player
 import com.contour.eq.data.AppState
@@ -77,9 +77,6 @@ fun MusicScreen(repo: Repository, state: AppState) {
     var section by rememberSaveable { mutableStateOf(Section.SONGS) }
     var query by rememberSaveable { mutableStateOf("") }
     var open by remember { mutableStateOf<Group?>(null) }
-    var full by remember { mutableStateOf(false) }
-    val wantFull by MusicUi.openFull.collectAsStateWithLifecycle()
-    LaunchedEffect(wantFull) { if (wantFull) { full = true; MusicUi.openFull.value = false } }
     var addTo by remember { mutableStateOf<Song?>(null) }
     var newPlaylist by remember { mutableStateOf(false) }
 
@@ -152,10 +149,9 @@ fun MusicScreen(repo: Repository, state: AppState) {
             }
         }
 
-        if (ps.item != null) MiniPlayer(ps, player) { full = true }
+        if (ps.item != null) MiniPlayer(ps, player) { MusicUi.openFull.value = true }
     }
 
-    if (full && player != null) FullPlayer(repo, state, player, ps) { full = false }
     addTo?.let { song ->
         AddToPlaylistDialog(state.playlists, onPick = { pl ->
             repo.setLook { st -> st.copy(playlists = st.playlists.map { if (it.id == pl.id && song.id !in it.songs) it.copy(songs = it.songs + song.id) else it }) }
@@ -257,6 +253,15 @@ private fun MiniPlayer(ps: PState, player: Player?, onOpen: () -> Unit) {
     }
 }
 
+/** Full-screen player, drawn over the whole app (opened from any mini player). */
+@Composable
+fun FullPlayerOverlay(repo: Repository, state: AppState, onClose: () -> Unit) {
+    val player = PlayerHub.player ?: run { LaunchedEffect(Unit) { onClose() }; return }
+    val ps = rememberHubState(fast = true)
+    androidx.activity.compose.BackHandler(onBack = onClose)
+    FullPlayer(repo, state, player, ps, onClose)
+}
+
 @Composable
 private fun FullPlayer(repo: Repository, state: AppState, player: Player, ps: PState, onClose: () -> Unit) {
     val lyrics by PlayerHub.lyrics.collectAsStateWithLifecycle()
@@ -266,8 +271,8 @@ private fun FullPlayer(repo: Repository, state: AppState, player: Player, ps: PS
     var view by remember { mutableIntStateOf(0) } // 0 art, 1 lyrics, 2 queue
     var dragging by remember { mutableStateOf<Float?>(null) }
     val md = ps.item?.mediaMetadata
-    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+    run {
+        Surface(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { } }, color = MaterialTheme.colorScheme.background) {
             Column(
                 Modifier.fillMaxSize()
                     .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Accent.copy(alpha = 0.16f), androidx.compose.ui.graphics.Color.Transparent), endY = 900f))
