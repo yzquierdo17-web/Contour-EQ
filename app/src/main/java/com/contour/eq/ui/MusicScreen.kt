@@ -321,6 +321,8 @@ private fun FullPlayer(repo: Repository, state: AppState, player: Player, ps: PS
                     if (!sleepEnd && sleepUntil == null) listOf(15, 30, 60).forEach { m -> DepthChip("$m min", false, onClick = { repo.startSleep(m) }) }
                 }
                 val profile = repo.activeProfile(state, device).name
+                val bp by PlayerHub.bitPerfect.collectAsStateWithLifecycle()
+                bp?.let { Text(if (it.active) "${it.text} · ${tr("effects off")}" else it.text, color = if (it.active) Accent else Warn, style = MaterialTheme.typography.bodySmall) }
                 Text(
                     if (state.player.effects && state.enabled && com.contour.eq.billing.Pro.active) "${tr("Sound:")} $profile · ${tr("effects run inside the player")}"
                     else if (!com.contour.eq.billing.Pro.active) "${tr("Sound:")} $profile · ${tr("system EQ")}" else tr("Effects off in the player"),
@@ -333,6 +335,7 @@ private fun FullPlayer(repo: Repository, state: AppState, player: Player, ps: PS
                         if (!proOn) proSheet = true else repo.setLook { it.copy(player = it.player.copy(effects = !it.player.effects)) }
                     })
                     if (proSheet) ProSheet { proSheet = false }
+                    DepthChip("Bit-perfect USB", state.player.bitPerfect, onClick = { repo.setLook { it.copy(player = it.player.copy(bitPerfect = !it.player.bitPerfect)) } })
                     DepthChip("Volume match", state.player.replayGain, onClick = { repo.setLook { it.copy(player = it.player.copy(replayGain = !it.player.replayGain)) } })
                     listOf(0, 3, 6, 10).forEach { f ->
                         DepthChip(if (f == 0) "No fade" else "Fade ${f}s", state.player.fadeSeconds == f, onClick = { repo.setLook { it.copy(player = it.player.copy(fadeSeconds = f)) } })

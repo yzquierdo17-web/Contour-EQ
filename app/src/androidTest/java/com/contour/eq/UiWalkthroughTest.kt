@@ -103,8 +103,8 @@ class UiWalkthroughTest {
     fun freshInstallWalkthrough() {
         val ctx = InstrumentationRegistry.getInstrumentation().targetContext
         // Fresh install, with motion lighting off so the emulator's sensor can't keep the UI busy
-        File(ctx.filesDir, "contour_state.json").writeText("""{"motionLighting":false}""")
-        com.contour.eq.data.Repository.get(ctx).importJson("""{"motionLighting":false}""")
+        File(ctx.filesDir, "contour_state.json").writeText("""{"motionLighting":false,"tourDone":true}""")
+        com.contour.eq.data.Repository.get(ctx).importJson("""{"motionLighting":false,"tourDone":true}""")
         File(ctx.filesDir, "last_crash.txt").delete()
 
         ActivityScenario.launch(MainActivity::class.java).use {
@@ -126,6 +126,12 @@ class UiWalkthroughTest {
             tap("open band finder", "Find")
             waitForText("Band finder")
             tapInDialog("close band finder", "Close")
+            tap("open boost", "Boost")
+            waitForText("Louder than your phone's maximum, for quiet videos, weak speakers and low-volume headphones.")
+            tapInDialog("close boost", "Done")
+            tapTag("open help", "help")
+            waitForText("Got it")
+            tapInDialog("close help", "Got it")
 
             // --- Effects ---
             tapTag("open effects", "nav_Effects")

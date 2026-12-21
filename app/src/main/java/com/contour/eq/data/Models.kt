@@ -233,6 +233,13 @@ data class AppState(
     val liveNotification: Boolean = true,
     val playlists: List<Playlist> = emptyList(),
     val hideNowPlayingHint: Boolean = false,
+    /** Extra loudness above the phone's maximum, dB (0..12). The limiter is forced on while it's up. */
+    val boostDb: Double = 0.0,
+    val boostWarned: Boolean = false,
+    /** Use the speech-focused Voice clarity sound for podcasts and audiobooks. */
+    val speechClarity: Boolean = false,
+    /** The short first-run tour has been seen. */
+    val tourDone: Boolean = false,
     val player: PlayerSettings = PlayerSettings(),
 )
 
@@ -250,6 +257,8 @@ data class PlayerSettings(
     val shuffle: Boolean = false,
     /** 0 off, 1 all, 2 one (Player.REPEAT_MODE_*). */
     val repeat: Int = 0,
+    /** Android 14+: send music to a USB DAC at its own sample rate, skipping Android's mixer. */
+    val bitPerfect: Boolean = false,
 )
 
 /**

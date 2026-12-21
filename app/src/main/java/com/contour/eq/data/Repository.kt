@@ -159,6 +159,14 @@ class Repository private constructor(context: Context) {
         com.contour.eq.billing.Pro.unlocked,
     ) { a, pro -> a to pro }
 
+    /** Spoken content is playing: a podcast or audiobook app, or a track tagged as a podcast or audiobook. */
+    fun speechPlaying(s: AppState = _state.value): Boolean {
+        val np = _nowPlaying.value ?: return false
+        if (!np.playing || s.appProfiles.containsKey(np.pkg)) return false
+        val g = _genre.value?.lowercase().orEmpty()
+        return np.pkg in SPEECH_APPS || "podcast" in g || "audiobook" in g || "spoken" in g
+    }
+
     /** A per-app profile for the app playing music, even when it's in the background. */
     fun playingAppProfile(s: AppState = _state.value): String? {
         val np = _nowPlaying.value ?: return null
@@ -193,6 +201,7 @@ class Repository private constructor(context: Context) {
         _preview.value
             ?: (if (chatOverride(s)) s.chatProfileId else null)
             ?: overridingApp(s, app)?.let { s.appProfiles[it] }
+            ?: (if (s.speechClarity && speechPlaying(s)) Presets.VOICE_CLARITY_ID else null)
             ?: playingAppProfile(s)?.takeIf { exists(it, s) }
             ?: genreProfile(s)?.takeIf { exists(it, s) }
             ?: timeProfile(s)?.takeIf { exists(it, s) }
@@ -214,7 +223,14 @@ class Repository private constructor(context: Context) {
         s: AppState = _state.value,
         device: OutputDevice = _currentDevice.value,
         app: String? = _foregroundApp.value,
-    ): EqProfile = withCorrection(withFinder(activeProfile(s, device, app)), correctionFor(device, s))
+    ): EqProfile = withBoost(withCorrection(withFinder(activeProfile(s, device, app)), correctionFor(device, s)), s)
+
+    /** Volume Boost: extra gain on top of the profile, with the limiter forced on so it stays clean. */
+    fun withBoost(p: EqProfile, s: AppState = _state.value): EqProfile {
+        val b = s.boostDb.coerceIn(0.0, 12.0)
+        if (b <= 0.0) return p
+        return p.copy(preampDb = p.preampDb + b, limiterEnabled = true, limiterThresholdDb = minOf(p.limiterThresholdDb, -1.0))
+    }
 
     fun setCorrection(deviceKey: String, c: Correction?) = _state.update { s ->
         s.copy(
@@ -615,3 +631,10 @@ data class NowPlaying(
     fun positionNow(now: Long = android.os.SystemClock.elapsedRealtime()): Long =
         if (!playing) positionMs else (positionMs + ((now - measuredAt) * speed).toLong()).let { if (durationMs > 0) it.coerceAtMost(durationMs) else it }
 }
+
+/** Podcast and audiobook apps, for Voice clarity. */
+val SPEECH_APPS = setOf(
+    "com.audible.application", "au.com.shiftyjelly.pocketcasts", "com.google.android.apps.podcasts",
+    "fm.castbox.audiobook.radio.podcast", "com.bambuna.podcastaddict", "app.tunein.player", "com.storytel",
+    "com.google.android.apps.books", "fm.player", "com.spotify.music.podcasts",
+)

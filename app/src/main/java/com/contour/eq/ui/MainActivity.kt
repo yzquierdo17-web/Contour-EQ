@@ -34,6 +34,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.HelpOutline
+import androidx.compose.ui.platform.testTag
 import androidx.compose.material.icons.filled.Devices
 import androidx.compose.material.icons.filled.Equalizer
 import androidx.compose.material.icons.filled.MusicNote
@@ -103,6 +105,14 @@ class MainActivity : ComponentActivity() {
 
     private fun readTab(intent: Intent?) {
         intent?.getIntExtra(EXTRA_TAB, -1)?.takeIf { it >= 0 }?.let { requestedTab.value = it }
+        // app-icon shortcut: use a favorite profile on whatever is playing now
+        if (intent?.action == com.contour.eq.service.Shortcuts.ACTION_USE_PROFILE) {
+            val id = intent.getStringExtra(com.contour.eq.service.Shortcuts.EXTRA_PROFILE) ?: return
+            val repo = com.contour.eq.data.Repository.get(this)
+            repo.assignDevice(repo.currentDevice.value.key, id)
+            Toaster.showRaw("${tr("Using")} ${repo.profile(id).name}")
+            intent.action = null
+        }
     }
 
     companion object {
@@ -230,7 +240,7 @@ fun MainScreen(repo: Repository, sharedLink: String? = null, onLinkHandled: () -
         return
     }
     if (sharedLink != null) ImportSharedDialog(sharedLink, repo, onLinkHandled)
-    WhatsNewOnUpdate(repo)
+    if (state.tourDone) WhatsNewOnUpdate(repo)
 
     // Crashed last time? Offer to send the report (nothing is sent automatically).
     var crash by remember { mutableStateOf(com.contour.eq.Diagnostics.pendingCrash(context)) }
@@ -256,6 +266,9 @@ fun MainScreen(repo: Repository, sharedLink: String? = null, onLinkHandled: () -
     val fullPlayer by MusicUi.openFull.collectAsStateWithLifecycle()
     Box(Modifier.fillMaxSize()) {
     val snackbar = remember { SnackbarHostState() }
+    var showHelp by remember { mutableStateOf(false) }
+    if (showHelp) HelpSheet(tab) { showHelp = false }
+    if (!state.tourDone) TourDialog { repo.setLook { it.copy(tourDone = true) } }
     LaunchedEffect(Unit) {
         Toaster.messages.collect { m ->
             snackbar.currentSnackbarData?.dismiss()
@@ -288,6 +301,9 @@ fun MainScreen(repo: Repository, sharedLink: String? = null, onLinkHandled: () -
                         style = MaterialTheme.typography.bodySmall,
                         maxLines = 1,
                     )
+                }
+                IconButton(onClick = { showHelp = true }, modifier = Modifier.testTag("help")) {
+                    Icon(Icons.AutoMirrored.Filled.HelpOutline, "Help", tint = TextDim)
                 }
                 PowerButton(state.enabled) { repo.setEnabled(!state.enabled) }
             }

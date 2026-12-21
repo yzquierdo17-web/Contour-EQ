@@ -72,6 +72,7 @@ fun EffectsScreen(repo: Repository, profile: EqProfile, state: AppState, status:
                     LabeledSlider("Preamp", profile.preampDb, fmtDb(profile.preampDb), -15.0..6.0,
                         onChange = { v -> edit { it.copy(preampDb = r1(v)) } },
                         exact = Exact(profile.preampDb, -15.0, 6.0, "dB") { v -> edit { it.copy(preampDb = r1(v)) } })
+                    BoostControl(repo, state)
                     val b = profile.balance
                     LabeledSlider(
                         "Balance", b,
@@ -190,6 +191,7 @@ fun EffectsScreen(repo: Repository, profile: EqProfile, state: AppState, status:
                     }
                 }
             }
+            item { SpatialAudioCard() }
         }
         if (section == 1) {
             item { ProGate("Pro engine", Icons.Filled.AutoAwesome, "Crossfeed, harmonic bass, stereo width and separate game sound, on every app.") { ProEngineCard(repo, state) } }

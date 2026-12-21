@@ -137,7 +137,10 @@ class EqService : Service() {
 
         scope.launch { repo.sleepUntil.collect { runSleep(it) } }
         scope.launch {
-            combine(repo.nowPlaying, repo.state, repo.currentDevice) { _, _, _ -> Unit }.collect { NowPlayingWidget.updateAll(this@EqService) }
+            combine(repo.nowPlaying, repo.state, repo.currentDevice) { _, _, _ -> Unit }.collect {
+                NowPlayingWidget.updateAll(this@EqService)
+                Shortcuts.update(this@EqService, repo.state.value)
+            }
         }
         // time rules: re-check every minute, on the minute
         scope.launch {

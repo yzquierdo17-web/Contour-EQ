@@ -162,14 +162,14 @@ class StoreScreenshots {
         val repo = Repository.get(ctx)
         // through the repository: it's already loaded in this process, so a file write alone wouldn't count
         repo.importJson(
-            """{"motionLighting":false,"onboarded":true,"defaultProfileId":"preset.vshape","favorites":["preset.vshape","preset.late_night"],"lastSeenVersion":2000000000,"hideNowPlayingHint":true}"""
+            """{"motionLighting":false,"onboarded":true,"defaultProfileId":"preset.vshape","favorites":["preset.vshape","preset.late_night"],"lastSeenVersion":2000000000,"hideNowPlayingHint":true,"tourDone":true}"""
         )
         addTestSongs()
         // first-run setup screen
-        repo.importJson("""{"motionLighting":false,"onboarded":false}""")
+        repo.importJson("""{"motionLighting":false,"onboarded":false,"tourDone":true}""")
         ActivityScenario.launch(MainActivity::class.java).use { Thread.sleep(2500); shot("dark-00-welcome") }
         repo.importJson(
-            """{"motionLighting":false,"onboarded":true,"defaultProfileId":"preset.vshape","favorites":["preset.vshape","preset.late_night"],"lastSeenVersion":2000000000,"hideNowPlayingHint":true}"""
+            """{"motionLighting":false,"onboarded":true,"defaultProfileId":"preset.vshape","favorites":["preset.vshape","preset.late_night"],"lastSeenVersion":2000000000,"hideNowPlayingHint":true,"tourDone":true}"""
         )
         ActivityScenario.launch(MainActivity::class.java).use { tour("dark"); playerTour("dark") }
         repo.setLook { it.copy(themeMode = "light") }

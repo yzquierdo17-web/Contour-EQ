@@ -56,6 +56,8 @@ fun EqScreen(
     var showSpectrum by rememberSaveable { mutableStateOf(false) }
     var showMeter by rememberSaveable { mutableStateOf(false) }
     var showFinder by remember { mutableStateOf(false) }
+    var showBoost by remember { mutableStateOf(false) }
+    if (showBoost) BoostDialog(repo, state) { showBoost = false }
     if (showFinder) BandFinderDialog(repo) { showFinder = false }
     var micFor by remember { mutableStateOf("") }
     val context = LocalContext.current
@@ -145,6 +147,7 @@ fun EqScreen(
                         )
                     }
                     DepthChip("Find", false, onClick = { showFinder = true })
+                    DepthChip(if (state.boostDb > 0) "Boost +${state.boostDb.toInt()}" else "Boost", state.boostDb > 0, onClick = { showBoost = true })
                     DepthChip("Meter", showMeter, onClick = { if (showMeter) showMeter = false else withMic("meter") { showMeter = true } })
                     DepthChip("Spectrum", showSpectrum, onClick = { if (showSpectrum) showSpectrum = false else withMic("spectrum") { showSpectrum = true } })
                 }

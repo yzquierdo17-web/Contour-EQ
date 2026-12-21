@@ -7,6 +7,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Apps
+import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.Headset
@@ -163,6 +164,14 @@ fun DevicesScreen(repo: Repository, state: AppState, current: OutputDevice) {
                     "Android keeps voices in their own stream, so this shapes the game and music around them rather than the voices themselves.",
                     color = TextDim, style = MaterialTheme.typography.bodySmall,
                 )
+            }
+        }
+        item {
+            SectionCard {
+                IconTitle(Icons.Filled.RecordVoiceOver, "Voice clarity", info = "Cuts rumble and boom and lifts the range where speech is clearest. Used for podcast and audiobook apps, and for tracks tagged as podcasts (needs notification access). Phone and internet calls are kept out of reach of all apps by Android, so they can't be changed.")
+                SwitchRow("Clearer podcasts and audiobooks", "Uses the Voice clarity sound while spoken content plays", state.speechClarity) { on ->
+                    repo.setLook { it.copy(speechClarity = on) }
+                }
             }
         }
         item {

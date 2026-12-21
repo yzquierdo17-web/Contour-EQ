@@ -121,7 +121,7 @@ class ProEngineService : Service() {
                 val device = repo.currentDevice.value
                 val active = s.enabled && !repo.bypass.value
                 val correction = repo.correctionFor(device, s)
-                val media = repo.withFinder(repo.activeProfile(s, device))
+                val media = repo.withBoost(repo.withFinder(repo.activeProfile(s, device)), s)
                 val ir = irKernel(s.pro)
                 e.setPlan("media", if (active) ProPlan.build(media, correction, repo.volume.value, s.pro, ProEngine.SAMPLE_RATE.toDouble(), ir) else ProPlan.PASS)
                 val game = s.pro.gameProfileId?.let { repo.profile(it, s) } ?: media

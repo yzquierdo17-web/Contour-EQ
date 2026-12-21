@@ -50,6 +50,13 @@ object PlayerHub {
     val lyrics: StateFlow<Lyrics?> = _lyrics.asStateFlow()
     internal fun setLyrics(l: Lyrics?) { _lyrics.value = l }
 
+    /** Bit-perfect USB status for the UI: null = off; otherwise a short description or the reason it can't. */
+    private val _bitPerfect = MutableStateFlow<BitPerfect?>(null)
+    val bitPerfect: StateFlow<BitPerfect?> = _bitPerfect.asStateFlow()
+    internal fun setBitPerfect(b: BitPerfect?) { _bitPerfect.value = b }
+
+    data class BitPerfect(val active: Boolean, val text: String)
+
     fun songItem(s: Song): MediaItem = MediaItem.Builder()
         .setMediaId(s.mediaId)
         .setUri(s.uri)
@@ -72,6 +79,7 @@ class ContourPlayerService : MediaLibraryService() {
     private val effects = EffectsAudioProcessor()
     private var replayGain = 1f
     private var irCache: Pair<String, IrKernel?>? = null
+    private val trackRate = MutableStateFlow(0)
 
     override fun onCreate() {
         super.onCreate()
@@ -85,7 +93,12 @@ class ContourPlayerService : MediaLibraryService() {
                     .build()
         }
         player = ExoPlayer.Builder(this, renderers)
-            .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), true)
+            .setAudioAttributes(
+                AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
+                    // let Android's spatial audio (and head tracking, where the headphones have it) take the player's output
+                    .setSpatializationBehavior(C.SPATIALIZATION_BEHAVIOR_AUTO).build(),
+                true,
+            )
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_LOCAL)
             .build()
@@ -104,10 +117,11 @@ class ContourPlayerService : MediaLibraryService() {
 
         // Effects plan follows the same profile, AutoEQ and settings as the rest of Contour.
         scope.launch {
-            combine(repo.state, repo.currentDevice, repo.volume, repo.liveInputs, effects.rate) { s, device, vol, _, rate ->
-                if (rate == 0 || !s.enabled || !s.player.effects || !com.contour.eq.billing.Pro.active) ProPlan.PASS
+            combine(repo.state, repo.currentDevice, repo.volume, combine(repo.liveInputs, PlayerHub.bitPerfect) { a, b -> a to b }, effects.rate) { s, device, vol, live, rate ->
+                val bitPerfect = live.second?.active == true
+                if (rate == 0 || !s.enabled || !s.player.effects || !com.contour.eq.billing.Pro.active || bitPerfect) ProPlan.PASS
                 else {
-                    val profile = repo.withFinder(repo.activeProfile(s, device))
+                    val profile = repo.withBoost(repo.withFinder(repo.activeProfile(s, device)), s)
                     ProPlan.build(profile, repo.correctionFor(device, s), vol, s.pro, rate.toDouble(), irKernel(s.pro, rate))
                 }
             }.collect { effects.use(it) }
@@ -121,6 +135,11 @@ class ContourPlayerService : MediaLibraryService() {
         }
         scope.launch {
             repo.sleepEndOfSong.collect { player.pauseAtEndOfMediaItems = it }
+        }
+        // Bit-perfect USB: follows the setting, the output device and each track's sample rate.
+        scope.launch {
+            combine(repo.state, repo.currentDevice, trackRate) { s, _, rate -> s.player.bitPerfect to rate }
+                .collect { (on, rate) -> BitPerfectUsb.apply(this@ContourPlayerService, on, rate) }
         }
         // Keep the state, now-playing card and widget up to date while playing.
         scope.launch {
@@ -192,6 +211,9 @@ class ContourPlayerService : MediaLibraryService() {
 
         override fun onTracksChanged(tracks: Tracks) {
             val repo = Repository.get(this@ContourPlayerService)
+            tracks.groups.firstOrNull { it.type == C.TRACK_TYPE_AUDIO && it.isSelected }?.let { g ->
+                (0 until g.length).firstOrNull { g.isTrackSelected(it) }?.let { i -> g.getTrackFormat(i).sampleRate.takeIf { it > 0 }?.let { trackRate.value = it } }
+            }
             val metas = tracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO && it.isSelected }
                 .flatMap { g -> (0 until g.length).mapNotNull { g.getTrackFormat(it).metadata } }
             replayGain = if (repo.state.value.player.replayGain) metas.firstNotNullOfOrNull { replayGainOf(it) }?.let { db ->
@@ -221,6 +243,7 @@ class ContourPlayerService : MediaLibraryService() {
     }
 
     override fun onDestroy() {
+        BitPerfectUsb.apply(this, false, 0)
         scope.cancel()
         Repository.get(this).apply { setPlayerActive(false); onContourPlaying(null) }
         PlayerHub.player = null

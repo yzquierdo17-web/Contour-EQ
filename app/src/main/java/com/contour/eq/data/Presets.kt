@@ -7,6 +7,7 @@ import com.contour.eq.data.FilterType.PEAK
 /** Built-in presets. Graphic gains follow [EqProfile.GRAPHIC_FREQS]: 31 62 125 250 500 1k 2k 4k 8k 16k. */
 object Presets {
     const val FLAT_ID = "preset.flat"
+    const val VOICE_CLARITY_ID = "preset.voice_clarity"
     const val SALNOTES_ZERO_ID = "preset.autoeq.salnotes_zero"
     const val CHAT_MIX_ID = "preset.chat_mix"
 
@@ -49,6 +50,17 @@ object Presets {
         EqProfile(
             id = "preset.late_night", name = "Late Night", builtIn = true,
             loudness = true, loudnessStrength = 0.8, limiterThresholdDb = -6.0,
+        ),
+        // Speech: cut rumble and boom, lift the 2-4 kHz range where consonants live.
+        EqProfile(
+            id = VOICE_CLARITY_ID, name = "Voice clarity", builtIn = true,
+            paramBands = listOf(
+                ParamBand(com.contour.eq.data.FilterType.HIGH_PASS, 120.0, 0.0, 0.7),
+                ParamBand(com.contour.eq.data.FilterType.PEAK, 300.0, -3.0, 1.0),
+                ParamBand(com.contour.eq.data.FilterType.PEAK, 2800.0, 4.0, 1.2),
+                ParamBand(com.contour.eq.data.FilterType.HIGH_SHELF, 8000.0, -2.0, 0.7),
+            ),
+            leveler = true,
         ),
         // AutoEQ correction for 7Hz Salnotes Zero, measured by oratory1990
         // (github.com/jaakkopasanen/AutoEq, ParametricEQ.txt).
